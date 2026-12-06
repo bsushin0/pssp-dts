@@ -77,13 +77,6 @@
    "iter": 600000,
    "iv": "RknpCz/+gIt1mJ3Q",
    "c": "KpFPh4+1JqKyoZNMXBIoCrGbwHQCw6o8xPix/MVL4NGgudl9kNMaEtGZMnZsJAcg"
-  },
-  {
-   "id": "f209af2dac5f67d0",
-   "salt": "8gg5upLo6QaV/P47yOVVeQ==",
-   "iter": 600000,
-   "iv": "x+eJKAOAznwSMugo",
-   "c": "w39/4V9X6ttR6her2q8t/FY3LM3k4+ZCGt6yZuvrSFOfMlYEvLJhrQiR8PYgWXK1"
   }
  ]
 }
