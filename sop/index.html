@@ -128,7 +128,7 @@ td.ok{color:var(--ok);font-weight:700}td.no{color:var(--bad);font-weight:700}
   DTS.openBoth(null,false).then(function(o){
     return DTS.readData('data/sop-bank.enc.json',o.dk).then(function(d){
       var ok=((d&&d.questions)||[]).filter(function(q){return q.status==='approved';});
-      var need=CH?REF.SIZE.sop:((d&&d.settings&&d.settings.count)||15);
+      var need=CH?REF.size().sop:((d&&d.settings&&d.settings.count)||15);
       if(!d||ok.length<need) throw new Error('The SOP question bank has '+ok.length+' approved question'+(ok.length===1?'':'s')+' and needs at least '+need+'. An admin can approve more on SOP setup.');
       B=d; GH=o.p.gh||null; boot(ok);
     });
@@ -136,7 +136,7 @@ td.ok{color:var(--ok);font-weight:700}td.no{color:var(--bad);font-weight:700}
 
   var POOL=[], COUNT=0;
   function boot(ok){
-    POOL=ok; COUNT=CH?REF.SIZE.sop:B.settings.count; var n=COUNT, w=B.settings.maxWrong;
+    POOL=ok; COUNT=CH?REF.size().sop:B.settings.count; var n=COUNT, w=B.settings.maxWrong;
     $('#facts').textContent=n+' questions drawn at random from the current SOP'+(B.sopVersion?' ('+B.sopVersion+')':'')+'. Pass mark: no more than '+w+' wrong.';
     if(SES.taker){ $('#nm').value=SES.taker.name||''; $('#sp').value=SES.taker.sp||''; }
     show('cover');

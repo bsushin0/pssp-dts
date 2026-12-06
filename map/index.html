@@ -972,8 +972,8 @@ const refShare=()=>(OV.cfg&&OV.cfg.ref>=0.05&&OV.cfg.ref<=1)?OV.cfg.ref:0.40;
 function pickRefresher(){
   const base=items.map((_,i)=>i).filter(i=>!items[i].ex), must=base.filter(i=>items[i].rq);
   const pool=base.filter(i=>!items[i].rq);
-  /* inside the Refresher the size is fixed: every required item plus random others up to REF.SIZE.map */
-  const goal=(window.REF&&REF.inChain('cmt'))?REF.SIZE.map:Math.round(refShare()*base.length);
+  /* inside the Refresher the size is fixed: every required item plus random others up to REF.size().map */
+  const goal=(window.REF&&REF.inChain('cmt'))?REF.size().map:Math.round(refShare()*base.length);
   const want=Math.max(0,Math.min(pool.length,goal-must.length));
   for(let k=pool.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1)); [pool[k],pool[j]]=[pool[j],pool[k]];}
   return new Set(must.concat(pool.slice(0,want)));

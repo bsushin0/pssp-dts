@@ -33,13 +33,13 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
     <a class="ac" href="../map/admin.html"><em class="tag">Campus Map Test</em><b>CMT setup</b><span>Buildings, streets, overrides, required items, print the building list.</span></a>
     <a class="ac" href="../codes/setup.html"><em class="tag">Radio Codes Test</em><b>RCT setup</b><span>Edit the codes list and the number of wrong answers allowed.</span></a>
     <a class="ac" href="../sop/setup.html"><em class="tag">Standard Operating Procedures Test</em><b>SOP setup</b><span id="sopS">Loading…</span></a>
+    <a class="ac" href="../refresher/setup.html"><em class="tag">Refresher</em><b>Refresher setup</b><span id="refS">How many codes, SOP questions and map items, and the wrong answers allowed.</span></a>
     <a class="ac" href="../situations/setup.html"><em class="tag">Situations Test</em><b>SIT setup</b><span id="sitS">Loading…</span></a>
   </div>
 
   <h2>Results and running tests</h2>
   <div class="cards">
     <a class="ac" href="../vault.html"><em class="tag">Results</em><b>Results vault</b><span>Read saved CMT, RCT, SOP and SIT results. Filter by test.</span></a>
-    <a class="ac" href="../"><em class="tag">Home</em><b>Home</b><span>Go back to the home page to open Testing or Practice.</span></a>
   </div>
 
   <section id="accts" hidden>
@@ -71,6 +71,7 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
 </main>
 
 <script src="../shared/dts.js?v=4"></script>
+<script src="../shared/refresher.js?v=2"></script>
 <script>
 (function(){
   var $=function(s){return document.querySelector(s);};
@@ -150,6 +151,7 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
     var st=[], p=CTX.p;
     st.push(['Autosave',(p.gh&&p.gh.token)?'On: saves go straight to the repository'+(DTS.DEV_BRANCH&&DTS.isDev?' (dev branch)':''):'Off: saves download a file to upload by hand']);
     (function(){ var r=p.roster||[], n=r.filter(function(a){ return a.role!=='root'&&!a.pending&&a.name; }).length; st.push(['Admin accounts',n+' active'+(r.some(function(a){ return a.pending; })?', some need a name and PIN':'')]); })();
+    REF.load().then(function(c){ $('#refS').textContent=c.codes+' codes ('+c.signals+' signals), '+c.sop+' SOP, '+c.map+' map items. '+c.maxWrong+' wrong allowed.'; });
     DTS.readData('data/sop-bank.enc.json',CTX.dk).then(function(d){
       var q=(d&&d.questions)||[], c={approved:0,draft:0,review:0,retired:0}; q.forEach(function(x){ c[x.status]=(c[x.status]||0)+1; });
       var need=(d&&d.settings&&d.settings.count)||15;

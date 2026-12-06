@@ -112,7 +112,7 @@ td.act{width:130px}td.act button{padding:4px 8px;font-size:.78rem}
   var $=function(s){return document.querySelector(s);};
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
   var SES=DTS.session(), ST=REF.get(), GH=null, REV=null, EDITING=true, END=0, EDIT={}, LASTREC=null;
-  var MAXW=REF.MAX_WRONG, HINT0=$('#pHint').textContent;
+  var MAXW=REF.maxWrong(), HINT0=$('#pHint').textContent;
   function show(id){ ['locked','start','resume','summary'].forEach(function(x){ $('#'+x).hidden=(x!==id); }); window.scrollTo(0,0); }
   function dstr(d){ return d.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})+', '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
   function fail(m){ $('#lockedMsg').textContent=m; show('locked'); }
@@ -127,9 +127,12 @@ td.act{width:130px}td.act button{padding:4px 8px;font-size:.78rem}
   else intro();
 
   /* ----- start ----- */
+  var CFG=REF.clean(null);
   function intro(){
-    $('#facts').innerHTML='<div><b>'+REF.SIZE.codes+'</b><span>Radio codes</span></div><div><b>'+REF.SIZE.sop+'</b><span>SOP questions</span></div><div><b>'+REF.SIZE.map+'</b><span>Map items</span></div><div><b>'+MAXW+'</b><span>Wrong allowed</span></div>';
-    $('#mw').textContent=MAXW;
+    REF.load().then(function(c){ CFG=c; MAXW=c.maxWrong;
+      $('#facts').innerHTML='<div><b>'+c.codes+'</b><span>Radio codes</span></div><div><b>'+c.sop+'</b><span>SOP questions</span></div><div><b>'+c.map+'</b><span>Map items</span></div><div><b>'+c.maxWrong+'</b><span>Wrong allowed</span></div>';
+      $('#mw').textContent=c.maxWrong;
+    });
     if(SES.taker){ $('#nm').value=SES.taker.name||''; $('#sp').value=SES.taker.sp||''; }
     show('start');
   }
@@ -137,7 +140,7 @@ td.act{width:130px}td.act button{padding:4px 8px;font-size:.78rem}
     var nm=$('#nm').value.trim().replace(/\s+/g,' '), sp=$('#sp').value.trim().replace(/^sp[\s#.\-]*/i,''), e=$('#startErr');
     if(nm.split(' ').length<2){ e.textContent='Enter the full name (first and last).'; $('#nm').focus(); return; }
     if(!/^\d+$/.test(sp)){ e.textContent='Enter the SP number (digits only).'; $('#sp').focus(); return; }
-    e.textContent=''; REF.start(nm,sp); location.href=REF.url(REF.nextPart());
+    e.textContent=''; REF.start(nm,sp,CFG); location.href=REF.url(REF.nextPart());
   };
   $('#cont').onclick=function(){ location.href=REF.url(REF.nextPart()); };
   $('#drop').onclick=function(){ REF.clear(); };

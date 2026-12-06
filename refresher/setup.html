@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Refresher Setup · PSSP Digital Testing Site</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/dts.css?v=2">
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.hint{font-size:.85rem;color:var(--ink2);margin-top:4px}
+</style>
+</head>
+<body>
+<main>
+<p class="org">Purdue Student Safety Patrol &middot; Admin</p>
+<h1>Refresher Setup</h1>
+<p class="full">Radio codes, SOP and campus map in one sitting</p>
+
+<section id="signin" hidden></section>
+
+<section id="edit" hidden>
+  <h2>Size of the Refresher</h2>
+  <p>These numbers are read when a Refresher starts. A sitting that is already running keeps the numbers it started with. The Situations Test is not part of the Refresher.</p>
+  <div class="grid">
+    <div><label for="nCodes">Radio codes</label><input type="number" id="nCodes" min="1" max="60" step="1"><div class="hint" id="hCodes"></div></div>
+    <div><label for="nSig">of those, signals</label><input type="number" id="nSig" min="0" max="60" step="1"><div class="hint" id="hSig"></div></div>
+    <div><label for="nSop">SOP questions</label><input type="number" id="nSop" min="1" max="40" step="1"><div class="hint" id="hSop"></div></div>
+    <div><label for="nMap">Map items</label><input type="number" id="nMap" min="1" max="200" step="1"><div class="hint">Every required &#9733; item is always included first, then random others.</div></div>
+    <div><label for="nWrong">Wrong answers allowed</label><input type="number" id="nWrong" min="0" max="20" step="1"><div class="hint">One total across the three parts.</div></div>
+  </div>
+  <p class="err" id="eErr" role="alert"></p>
+  <div class="row"><button type="button" id="save">Save</button><button type="button" class="alt" id="reset">Use the defaults</button><a class="btn alt" href="../admin/">Admin home</a><span class="note" id="eMsg" role="status"></span></div>
+</section>
+</main>
+
+<script src="../shared/dts.js?v=4"></script>
+<script src="../shared/codes-grade.js"></script>
+<script src="../shared/refresher.js?v=2"></script>
+<script>
+(function(){
+  var $=function(s){return document.querySelector(s);};
+  var P=null, WHO='', NCODES=0, NSIG=0, NSOP=null;
+  function fill(c){ $('#nCodes').value=c.codes; $('#nSig').value=c.signals; $('#nSop').value=c.sop; $('#nMap').value=c.map; $('#nWrong').value=c.maxWrong; }
+  function read(){
+    var g=function(id){ var v=$(id).value.trim(); return /^\d+$/.test(v)?parseInt(v,10):NaN; };
+    var c={codes:g('#nCodes'),signals:g('#nSig'),sop:g('#nSop'),map:g('#nMap'),maxWrong:g('#nWrong')};
+    if(!(c.codes>=1&&c.codes<=60)) throw new Error('Radio codes must be a whole number from 1 to 60.');
+    if(!(c.signals>=0&&c.signals<=c.codes)) throw new Error('Signals must be a whole number from 0 up to the number of radio codes.');
+    if(!(c.sop>=1&&c.sop<=40)) throw new Error('SOP questions must be a whole number from 1 to 40.');
+    if(!(c.map>=1&&c.map<=200)) throw new Error('Map items must be a whole number from 1 to 200.');
+    if(!(c.maxWrong>=0&&c.maxWrong<=20)) throw new Error('Wrong answers allowed must be a whole number from 0 to 20.');
+    if(NCODES&&c.codes>NCODES) throw new Error('The codes list only has '+NCODES+' codes. Add more on RCT setup first, or lower this number.');
+    if(NCODES&&c.signals>NSIG) throw new Error('The codes list only has '+NSIG+' signals. Add more on RCT setup first, or lower this number.');
+    if(NSOP!==null&&c.sop>NSOP) throw new Error('The SOP bank only has '+NSOP+' approved questions. Approve more on SOP setup first, or lower this number.');
+    return c;
+  }
+  function fileText(c){ return '{\n  "codes": '+c.codes+',\n  "signals": '+c.signals+',\n  "sop": '+c.sop+',\n  "map": '+c.map+',\n  "maxWrong": '+c.maxWrong+'\n}\n'; }
+
+  DTS.adminGate($('#signin'),async function(ctx){
+    try{
+      P=ctx.p; WHO=ctx.who;
+      var cur=await REF.load(); fill(cur);
+      try{ var j=await CODES.load(DTS.ROOT); NCODES=j.items.length; NSIG=j.items.filter(function(i){return i.k==='signal';}).length; $('#hCodes').textContent='The list has '+NCODES+'.'; $('#hSig').textContent='The list has '+NSIG+' signals.'; }catch(e){}
+      try{ var d=await DTS.readData('data/sop-bank.enc.json',ctx.dk); NSOP=((d&&d.questions)||[]).filter(function(q){return q.status==='approved';}).length; $('#hSop').textContent='The bank has '+NSOP+' approved.'; }catch(e){}
+      $('#edit').hidden=false;
+      if(!(P.gh&&P.gh.token)) $('#eMsg').textContent='Autosave is off, so Save will download the file for you to upload to the data folder.';
+    }catch(er){ $('#signin').hidden=false; $('#signin').innerHTML='<p class="err">'+((er&&er.message)||er)+'</p>'; }
+  });
+  $('#reset').onclick=function(){ fill(REF.clean(null)); $('#eErr').textContent=''; $('#eMsg').textContent='Defaults filled in. Click Save to keep them.'; };
+  $('#save').onclick=async function(){
+    var c; try{ c=read(); }catch(er){ $('#eMsg').textContent=''; $('#eErr').textContent=er.message; return; }
+    $('#eErr').textContent=''; $('#eMsg').textContent='Saving…'; this.disabled=true; var txt=fileText(c);
+    try{
+      if(P.gh&&P.gh.token){ await DTS.ghPut(P.gh,'data/refresher.json',txt,'Update Refresher settings ('+WHO+')'); $('#eMsg').textContent='Saved'+(DTS.DEV_BRANCH&&DTS.isDev?' to the dev branch':'')+'. The next Refresher that starts uses these numbers (it can take a minute or two to appear).'; }
+      else { var u=URL.createObjectURL(new Blob([txt],{type:'application/json'})), a=document.createElement('a'); a.href=u; a.download='refresher.json'; document.body.appendChild(a); a.click(); a.remove(); $('#eMsg').textContent='Downloaded refresher.json. Upload it to the data folder in the repository.'; setTimeout(function(){ URL.revokeObjectURL(u); },4000); }
+    }catch(er){ $('#eMsg').textContent=''; $('#eErr').textContent='Could not save: '+((er&&er.message)||er); }
+    this.disabled=false;
+  };
+})();
+</script>
+</body>
+</html>
