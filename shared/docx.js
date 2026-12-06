@@ -24,23 +24,42 @@
     }
     return null;
   }
+  /* Decodes the five XML entities and numeric character references. */
+  function unent(t){
+    return t.replace(/&(#x[0-9a-f]+|#[0-9]+|amp|lt|gt|quot|apos);/gi,function(m,e){
+      var l=e.toLowerCase();
+      if(l==='amp') return '&'; if(l==='lt') return '<'; if(l==='gt') return '>'; if(l==='quot') return '"'; if(l==='apos') return "'";
+      var n=l.charAt(1)==='x'?parseInt(l.slice(2),16):parseInt(l.slice(1),10);
+      return (n>0&&n<=0x10FFFF&&!(n>=0xD800&&n<=0xDFFF))?String.fromCodePoint(n):'';
+    });
+  }
+  /* Reads the paragraphs straight from the XML text. Nothing is parsed into a DOM, so the file's text is never handed to an HTML or XML parser. */
   async function read(file){
     var buf=await file.arrayBuffer(), xml=await entry(buf,'word/document.xml');
     if(!xml) throw new Error('word/document.xml was not found. Is this a Word (.docx) file?');
-    var doc=new DOMParser().parseFromString(new TextDecoder().decode(xml),'application/xml');
-    if(doc.getElementsByTagName('parsererror').length) throw new Error('The document could not be read.');
-    var out=[], ps=doc.getElementsByTagName('w:p');
-    for(var i=0;i<ps.length;i++){
-      var p=ps[i], txt='', heading=false, st=p.getElementsByTagName('w:pStyle')[0];
-      if(st){ var v=st.getAttribute('w:val')||''; heading=/^(heading|title)/i.test(v); }
-      var kids=p.getElementsByTagName('*');
-      for(var k=0;k<kids.length;k++){
-        var t=kids[k].tagName;
-        if(t==='w:t') txt+=kids[k].textContent; else if(t==='w:tab') txt+=' '; else if(t==='w:br') txt+=' ';
+    var src=new TextDecoder().decode(xml);
+    if(src.indexOf('<w:')<0) throw new Error('The document could not be read.');
+    var out=[], open=[], re=/<(\/?)(w:[A-Za-z]+)((?:\s[^<>]*?)?)(\/?)>/g, m, last=0;
+    while((m=re.exec(src))){
+      var close=m[1]==='/', tag=m[2], attrs=m[3], selfc=m[4]==='/', k;
+      if(tag==='w:p'){
+        if(close){ var d=open.pop(); if(d){ d.txt=d.txt.replace(/\s+/g,' ').trim(); } }
+        else if(!selfc){ var para={txt:'',heading:false,styled:false}; open.push(para); out.push(para); }
+      } else if(!close&&open.length){
+        if(tag==='w:pStyle'){
+          var sv=/\sw:val="([^"]*)"/.exec(attrs);
+          open.forEach(function(o){ if(!o.styled){ o.styled=true; o.heading=/^(heading|title)/i.test(sv?unent(sv[1]):''); } });
+        } else if(tag==='w:tab'||tag==='w:br'){
+          open.forEach(function(o){ o.txt+=' '; });
+        } else if(tag==='w:t'&&!selfc){
+          var e=src.indexOf('</w:t>',re.lastIndex); if(e<0) e=src.length;
+          var t=unent(src.slice(re.lastIndex,e));
+          open.forEach(function(o){ o.txt+=t; });
+          re.lastIndex=e;
+        }
       }
-      txt=txt.replace(/\s+/g,' ').trim(); if(txt) out.push({text:txt,heading:heading});
     }
-    return {paras:out};
+    return {paras:out.map(function(o){ return {text:o.txt.replace(/\s+/g,' ').trim(),heading:o.heading}; }).filter(function(o){ return o.text; })};
   }
   /* Splits paragraphs into sentences, remembering the nearest heading above each. */
   function sentences(paras){

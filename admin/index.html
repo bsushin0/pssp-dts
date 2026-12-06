@@ -135,7 +135,7 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
       } else {
         roster=roster.map(function(x){ if(String(x.sp)!==String(cur.sp)) return x; var y=Object.assign({},x,{name:isRoot?'Root':name}); delete y.pending; return y; });
         if(pin){
-          var sk=isRoot?DTS.rootSecret():''; if(isRoot&&!sk) throw new Error('This computer does not have the site key. Sign out and sign in as root again with the site key.');
+          var sk=isRoot?await DTS.rootSecret():''; if(isRoot&&!sk) throw new Error('This computer does not have the site key. Sign out and sign in as root again with the site key.');
           accts=accts.filter(function(x){ return x.id!==id; }); accts.push(await DTS.wrapAccount(sp,pin,CTX.dk,sk));
         }
       }
