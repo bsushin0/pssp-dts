@@ -1399,7 +1399,8 @@ $('#admCancel').onclick=()=>{
   const b=$('#admCancel');
   if(!b.dataset.armed){ b.dataset.armed='1'; b.textContent='Click again to discard this test'; clearTimeout(cancelT); cancelT=setTimeout(()=>{ b.dataset.armed=''; b.textContent='Cancel this test'; },6000); return; }
   clearTimeout(cancelT); b.dataset.armed=''; b.textContent='Cancel this test';
-  exitAdmin(); newTaker();
+  /* cancelling a started test goes back to the Testing home, not to this test's cover */
+  exitAdmin(); T.name=''; T.sp=''; T.start=0; window.onbeforeunload=null; location.href='../#testing';
 };
 let ADMID=null, GATE_NEXT=null;
 function parseSp(v){const m=String(v).trim().match(/^(?:sp[\s#.\-]*)?0*(\d{1,4})$/i); return m?+m[1]:null;}
