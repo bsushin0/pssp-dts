@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Move to SP number and PIN login</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/dts.css?v=2">
+</head>
+<body>
+<main>
+<p class="org">Purdue Student Safety Patrol &middot; Admin</p>
+<h1>Move to SP number + PIN login</h1>
+<p>One-time step, run by whoever holds the current admin passcode. It replaces the test passcode and admin passcode with SP number + PIN accounts. Everything already saved (test data, results, map edits) stays readable.</p>
+<ul>
+  <li>The old test passcode and admin passcode stop working for good. The previous settings file stays in the repository history.</li>
+  <li>Admins and evaluators sign in with an SP number and a 6 to 8 digit PIN on any device, with nothing to set up.</li>
+  <li><b>Root</b> is SP 0. Root manages the admin names, SP numbers and PINs on the Admin home. Root also needs the <b>site key</b>, a long passphrase typed once on root's own computer. It keeps root's short PIN from being the weak link.</li>
+  <li>Admin SP numbers already on the list are carried over without a name or PIN. Root fills those in, and they cannot sign in until then.</li>
+  <li>The vault password is not changed.</li>
+</ul>
+<p id="gone" class="err" hidden></p>
+<form id="f" autocomplete="off" style="display:flex;flex-direction:column;gap:14px">
+  <div><label for="ap">Current admin passcode</label><input type="text" class="secret" id="ap" name="old-code" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc;text-security:disc"></div>
+  <div><label for="sk">New site key (16+ characters, a long passphrase)</label><input type="text" class="secret" id="sk" name="site-key" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc;text-security:disc"></div>
+  <div><label for="sk2">Site key again</label><input type="text" class="secret" id="sk2" name="site-key2" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc;text-security:disc"></div>
+  <div><label for="rp">Root PIN (4 to 8 digits, for SP 0)</label><input type="text" class="secret" id="rp" name="root-pin" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore inputmode="numeric" maxlength="8" style="-webkit-text-security:disc;text-security:disc"></div>
+  <p class="err" id="e" role="alert"></p>
+  <div class="row"><button type="submit" id="b">Move to SP + PIN login</button><a class="btn alt" href="./">Admin home</a></div>
+</form>
+<div id="done" hidden>
+  <h2>Done</h2>
+  <p id="doneMsg"></p>
+  <p class="note">Keep the site key somewhere only the admin team can reach (not in the repository). Hard refresh other open tabs (Ctrl+Shift+R or Cmd+Shift+R). On any other computer root signs in the first time with the site key as well. Next: sign in as root on the Admin home and add each admin with a name, SP number and PIN.</p>
+  <div class="row"><a class="btn" href="./">Go to Admin home</a></div>
+</div>
+<script src="../shared/dts.js?v=4"></script>
+<script>
+(function(){
+  var $=function(s){return document.querySelector(s);};
+  function download(name,text){ var u=URL.createObjectURL(new Blob([text],{type:'application/json'})), a=document.createElement('a'); a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(u);},4000); }
+  $('#f').addEventListener('submit',async function(e){
+    e.preventDefault(); var er=$('#e'); er.textContent='';
+    if($('#sk').value!==$('#sk2').value){ er.textContent='The two site keys do not match.'; return; }
+    $('#b').disabled=true; er.textContent='Working… (this takes a few seconds)';
+    try{
+      var r=await DTS.migrateToV6($('#ap').value,$('#sk').value,$('#rp').value), gh=r.p.gh, msg;
+      if(gh&&gh.token){
+        await DTS.ghCommit(gh,'Move login to site key and SP number + PIN accounts',r.files);
+        msg='Saved to the repository in one signed commit. Pages pick it up within a minute or two.';
+      } else {
+        r.files.forEach(function(f){ download(f.path.split('/').pop(),f.text); });
+        msg='Autosave is off, so both files were downloaded. Upload private.enc.json and admins.enc.json to the data folder in the repository in one commit.';
+      }
+      DTS.setRootSecret($('#sk').value);
+      $('#f').hidden=true; $('#done').hidden=false;
+      $('#doneMsg').textContent=msg+(r.pending.length?' SP numbers carried over without a name or PIN: '+r.pending.join(', ')+'.':'')+' Root can sign in on this computer now.';
+    }catch(x){ er.textContent=(x&&x.message)||String(x); $('#b').disabled=false; }
+  });
+})();
+</script>
+</main>
+</body>
+</html>

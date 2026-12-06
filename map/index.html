@@ -479,7 +479,7 @@ body.placing #map{cursor:crosshair}
       <section class="tool adm-only" id="admCfg">
         <h3>Test settings</h3>
         <div class="field"><label class="f" for="cfgRef">Refresher test size (percent of the full test)</label><input type="number" id="cfgRef" min="5" max="100" step="1"></div>
-        <div class="field"><label class="f" for="cfgAdm">Admin SP numbers (separated by commas)</label><input type="text" id="cfgAdm" autocomplete="off"></div>
+        <p class="hint">Admin names, SP numbers and PINs are managed by root on the Admin home.</p>
         <p class="hint">The pass mark stays at 90% of the items tested plus every required item. Required items and items left out are set on each item above.</p>
         <div class="row"><button type="button" class="btn" id="cfgSave">Save settings</button><button type="button" class="btn alt" id="cfgReset">Back to defaults</button></div>
         <p class="muted" id="cfgMsg" role="status"></p>
@@ -587,10 +587,9 @@ body.placing #map{cursor:crosshair}
 <div class="gate" id="gate" hidden role="dialog" aria-modal="true" aria-labelledby="gateT">
   <form id="gateForm" autocomplete="off">
     <h2 id="gateT" style="margin:0;font:700 1.25rem/1.1 var(--display);text-transform:uppercase">Admin sign-in</h2>
-    <p class="muted" id="gateSub" style="margin:0">Enter the admin passcode, your full name and your SP number. Your name and SP number are recorded with every change you make.</p>
-    <div class="field"><label class="f" for="gatePw">Admin passcode</label><input type="password" id="gatePw" autocomplete="off"></div>
-    <div class="field"><label class="f" for="gateName">Full name</label><input type="text" id="gateName" autocomplete="off" placeholder="First and last name"></div>
+    <p class="muted" id="gateSub" style="margin:0">Enter your SP number and PIN. Your name and SP number are recorded with every change you make.</p>
     <div class="field"><label class="f" for="gateSp">SP number</label><input type="text" id="gateSp" autocomplete="off" inputmode="numeric" placeholder="Your SP number"></div>
+    <div class="field"><label class="f" for="gatePw">PIN</label><input type="text" class="secret" id="gatePw" name="pin-code" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore inputmode="numeric" maxlength="8" style="-webkit-text-security:disc;text-security:disc"></div>
     <p class="err" id="gateErr" role="alert"></p>
     <div class="row"><button type="submit" class="btn">Sign in</button><button type="button" class="btn alt" id="gateCancel">Cancel</button></div>
   </form>
@@ -964,7 +963,6 @@ const fmtDur=ms=>{const m=Math.max(1,Math.round(ms/60000)); return m>=60?Math.fl
 
 /* ---------- cover ---------- */
 const refShare=()=>(OV.cfg&&OV.cfg.ref>=0.05&&OV.cfg.ref<=1)?OV.cfg.ref:0.40;
-const adminList=()=>(OV.cfg&&Array.isArray(OV.cfg.admins)&&OV.cfg.admins.length)?OV.cfg.admins.map(Number):[...ADMIN_SPS];
 function pickRefresher(){
   const base=items.map((_,i)=>i).filter(i=>!items[i].ex), must=base.filter(i=>items[i].rq);
   const pool=base.filter(i=>!items[i].rq);
@@ -1258,8 +1256,6 @@ $('#xchgCopy').onclick=async()=>{const t=$('#xchgTxt'); try{await navigator.clip
 $('#xchgApply').onclick=()=>importText($('#xchgTxt').value);
 
 /* ---------- admin ---------- */
-/* Admin passcode is stored only as a salted hash (PBKDF2-SHA-256). Make a new one with vault-setup.html. */
-async function passOk(pw){ if(!window.__PW||!pw) return false; var a=window.__AP; if(!a) return pw===window.__PW; var u=function(s){var b=atob(s),x=new Uint8Array(b.length);for(var i=0;i<b.length;i++)x[i]=b.charCodeAt(i);return x;}; var k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']); var h=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:u(a.salt),iterations:a.iter},k,256)); var e=u(a.h); if(h.length!==e.length) return false; var d=0; for(var i=0;i<h.length;i++) d|=h[i]^e[i]; return d===0; }
 const FIELDS=['name','label','sub','keys','rq','ex'];
 let filt={q:'',f:'all'};
 const edited=it=>{const o=OV.items[it.id]; return !!o&&FIELDS.some(k=>o[k]!==undefined);};
@@ -1397,21 +1393,16 @@ $('#admCancel').onclick=()=>{
   clearTimeout(cancelT); b.dataset.armed=''; b.textContent='Cancel this test';
   exitAdmin(); newTaker();
 };
-const ADMIN_SPS=new Set(window.__ADM||[]);
 let ADMID=null, GATE_NEXT=null;
 function parseSp(v){const m=String(v).trim().match(/^(?:sp[\s#.\-]*)?0*(\d{1,4})$/i); return m?+m[1]:null;}
 function openGate(next,title){
   GATE_NEXT=next||enterAdmin; $('#gateT').textContent=title||'Admin sign-in';
-  $('#gate').hidden=false; ['#gatePw','#gateName','#gateSp'].forEach(q=>$(q).value=''); $('#gateErr').textContent=''; setTimeout(()=>$('#gatePw').focus(),30);
+  $('#gate').hidden=false; ['#gatePw','#gateSp'].forEach(q=>$(q).value=''); $('#gateErr').textContent=''; setTimeout(()=>$('#gateSp').focus(),30);
 }
 $('#gateForm').addEventListener('submit',async e=>{
   e.preventDefault(); const err=m=>{$('#gateErr').textContent=m;};
-  let okp=false; try{ okp=await passOk($('#gatePw').value.trim()); }catch(x){}
-  if(!okp){ err('Incorrect admin passcode.'); $('#gatePw').select(); return; }
-  const nm=$('#gateName').value.trim().replace(/\s+/g,' ');
-  if(nm.split(' ').filter(Boolean).length<2){ err('Enter your full name (first and last).'); $('#gateName').focus(); return; }
-  const n=parseSp($('#gateSp').value);
-  if(n==null||!adminList().includes(n)){ err('That SP number is not authorized for admin access.'); $('#gateSp').focus(); return; }
+  let acc; try{ acc=await DTS.verifyLogin($('#gateSp').value,$('#gatePw').value); }catch(x){ err((x&&x.message)||String(x)); $('#gatePw').value=''; $('#gateSp').focus(); return; }
+  const nm=acc.name, n=acc.sp;
   ADMID={name:nm,sp:String(n)}; $('#gate').hidden=true; const f=GATE_NEXT; GATE_NEXT=null; f&&f();
 });
 $('#gateCancel').onclick=()=>{ if(ADMPAGE&&!ADM){ location.href='./'; return; } $('#gate').hidden=true; };
@@ -1422,18 +1413,15 @@ const LON0=-86.9250, LAT0=40.4290;
 const toM=(lon,lat)=>[(lon-LON0)*84500,-(lat-LAT0)*111000];
 const toLL=(x,y)=>[x/84500+LON0,LAT0-y/111000];
 function cfgFill(){
-  $('#cfgRef').value=Math.round(refShare()*100); $('#cfgAdm').value=adminList().join(', '); $('#cfgMsg').textContent='';
+  $('#cfgRef').value=Math.round(refShare()*100); $('#cfgMsg').textContent='';
 }
 $('#cfgSave').onclick=()=>{
   const m=$('#cfgMsg'), ref=parseFloat($('#cfgRef').value);
   if(!(ref>=5&&ref<=100)){ m.textContent='Refresher size must be between 5 and 100 percent.'; return; }
-  const ad=[...new Set($('#cfgAdm').value.split(/[\s,;]+/).filter(Boolean).map(parseSp))];
-  if(!ad.length||ad.some(n=>n==null)){ m.textContent='Enter admin SP numbers separated by commas, for example 1, 2, 11.'; return; }
-  if(ADMID&&!ad.includes(+ADMID.sp)){ m.textContent='Keep your own SP number in the list so you are not locked out.'; return; }
-  OV.cfg=Object.assign({},OV.cfg,{ref:ref/100,admins:ad}); persist(); afterEdit();
+  OV.cfg=Object.assign({},OV.cfg,{ref:ref/100}); persist(); afterEdit();
   m.textContent='Saved. '+$('#admSaved').textContent;
 };
-$('#cfgReset').onclick=()=>{ const c=Object.assign({},OV.cfg); delete c.ref; delete c.admins; OV.cfg=c; persist(); afterEdit(); cfgFill(); $('#cfgMsg').textContent='Back to the defaults. '+$('#admSaved').textContent; };
+$('#cfgReset').onclick=()=>{ const c=Object.assign({},OV.cfg); delete c.ref; OV.cfg=c; persist(); afterEdit(); cfgFill(); $('#cfgMsg').textContent='Back to the defaults. '+$('#admSaved').textContent; };
 
 $('#blPrint').onclick=()=>{
   const bl=[], st=[]; items.forEach(it=>{ (it.kind==='b'?bl:st).push(it); });
@@ -1797,15 +1785,8 @@ $('#bArv').onclick=()=>{ if(!LAST) LAST=buildRec(); openGate(()=>openArv(LAST),'
 /* ---------- shared store and downloads (optional) ---------- */
 async function boot(){
   if(ADMPAGE){ $('#cover').hidden=true;
-    /* one sign-in: the admin passcode, name and SP number are all checked on the unlock screen */
-    window.__adminSignIn=async(pw,name,sp)=>{
-      let okp=false; try{ okp=await passOk(String(pw||'').trim()); }catch(x){}
-      if(!okp) return 'Incorrect admin passcode.';
-      const nm=String(name||'').trim().replace(/\s+/g,' ');
-      if(nm.split(' ').filter(Boolean).length<2) return 'Enter your full name (first and last).';
-      const n=parseSp(sp);
-      if(n==null||!adminList().includes(n)) return 'That SP number is not authorized for admin access.';
-      ADMID={name:nm,sp:String(n)}; enterAdmin(); return '';
+    /* one sign-in: the Admin home checks the SP number and PIN; this page uses that sign-in */
+    window.__adminSignIn=async()=>{ const a=window.DTS&&DTS.adminSession(); if(!a) return 'Sign in on the Admin home first.'; ADMID={name:a.name,sp:String(a.sp)}; enterAdmin(); return '';
     }; }
   else showCover();
   try{ if(window.crypto&&crypto.subtle&&/^https?:/.test(location.protocol)){ await loadVaultKey(); VKOK=true; } }catch(e){}
@@ -1841,7 +1822,7 @@ paintAll(); stats(); fit(); show('idle'); lock(); boot();
 <form id="unlF" autocomplete="off">
 <h1 id="unlT">CMT</h1><p class="fullform">Campus Map Test</p>
 <p>An administrator unlocks the test before it starts. Enter the test passcode and the evaluator's full name and SP number (the admin running the test). They print on the report.</p>
-<div><label for="unlP">Test passcode</label><input type="password" id="unlP" autocomplete="current-password"></div>
+<div><label for="unlP">Test passcode</label><input type="text" id="unlP" name="unl-code" autocomplete="off" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc;text-security:disc"></div>
 <div id="unlEw"><div><label for="unlE">Evaluator full name</label><input type="text" id="unlE" autocomplete="off" placeholder="First and last name"></div><div style="margin-top:12px"><label for="unlES">Evaluator SP number</label><input type="text" id="unlES" autocomplete="off" inputmode="numeric" placeholder="Your SP number"></div></div>
 <button type="submit" id="unlB">Unlock</button>
 <p class="r"><a href="practice.html" style="color:inherit">Practice version</a></p>
@@ -1860,7 +1841,10 @@ async function _kek(pw,salt,iter,use){
 async function open_(pw){
   var r=await fetch('../data/private.enc.json',{cache:'no-store'}); if(!r.ok) throw new Error('data/private.enc.json was not found.');
   var j=await r.json(), pt; window.__USED=pw;
-  if(j.v===3){ window.__V3=true;
+  if(j.v===6){
+    var dk5=window.DTS&&DTS.sessionKey(); if(!dk5) throw new Error('Sign in with your SP number and PIN first.');
+    try{ pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:_unb64(j.iv)},await crypto.subtle.importKey('raw',dk5,'AES-GCM',false,['decrypt']),_unb64(j.c)); }catch(e){ throw new Error('Your sign-in no longer matches the site. Sign in again.'); }
+  } else if(j.v===3){ window.__V3=true;
     try{ pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:_unb64(j.iv)},await _kek(pw,_unb64(j.salt),j.iter,['decrypt']),_unb64(j.c)); }catch(e){ throw new Error('Wrong passcode.'); }
   } else if(j.v===4){
     var dk=null, names=window.__ADMONLY?['a']:['t','a'];
@@ -1902,7 +1886,7 @@ $('#unlF').addEventListener('submit',async function(e){
 $('#unlP').focus();
 })();
 </script>
-<script src="../shared/dts.js?v=3"></script>
+<script src="../shared/dts.js?v=4"></script>
 <script src="../shared/pdf.js?v=2"></script>
 <script>
 /* PSSP Digital Testing Site: carry the unlock and the SP's details over from the Testing home page. */
@@ -1912,7 +1896,7 @@ $('#unlP').focus();
   try{ if(DTS.DEV_BRANCH&&DTS.isDev){ var _t=setInterval(function(){ if(window.__GH){ window.__GH.branch='dev'; } },300); } }catch(e){}
   var unl=q('#unl'), s=null; try{ s=DTS.session(); }catch(e){}
   /* No separate CMT login: the Testing home page is the only place to unlock. Without an unlock, go there. */
-  if(!s||!s.pw||!s.evName||!s.evSp){ location.replace('../#testing'); return; }
+  if(!s||!s.evName||!s.evSp){ location.replace('../#testing'); return; }
   var pr=q('#cvPrac'); if(pr){ pr.textContent='Testing home'; pr.setAttribute('href','../#testing'); }
   var f=q('#unlF'), P=q('#unlP'), E=q('#unlE'), ES=q('#unlES'), M=q('#unlM');
   if(!(f&&P&&E&&ES)){ location.replace('../#testing'); return; }
@@ -1921,7 +1905,7 @@ $('#unlP').focus();
   if(s.taker){ var n=q('#cvName'), p=q('#cvSp'); if(n&&!n.value) n.value=s.taker.name||''; if(p&&!p.value) p.value=s.taker.sp||''; }
   /* if the saved unlock no longer opens the test, send the evaluator back to sign in on the Testing home */
   if(M) new MutationObserver(function(){ var t=M.textContent; if(t&&t!=='Unlocking\u2026'){ try{DTS.lock();}catch(e){} location.replace('../#testing'); } }).observe(M,{childList:true,characterData:true,subtree:true});
-  P.value=s.pw; E.value=s.evName; ES.value=s.evSp;
+  P.value='device'; E.value=s.evName; ES.value=s.evSp;
   setTimeout(function(){ if(f.requestSubmit) f.requestSubmit(); else q('#unlB').click(); },0);
 })();
 </script>

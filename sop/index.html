@@ -107,7 +107,7 @@ td.ok{color:var(--ok);font-weight:700}td.no{color:var(--bad);font-weight:700}
 </section>
 </main>
 
-<script src="../shared/dts.js?v=3"></script>
+<script src="../shared/dts.js?v=4"></script>
 <script src="../shared/vault-save.js?v=3"></script>
 <script src="../shared/pdf.js?v=2"></script>
 <script src="../shared/codes-grade.js"></script>
@@ -122,7 +122,7 @@ td.ok{color:var(--ok);font-weight:700}td.no{color:var(--bad);font-weight:700}
   var HINT0=$('#pHint').textContent;
 
   if(!SES){ fail('An administrator unlocks testing on the home page before a test starts.'); return; }
-  DTS.openBoth(SES.pw,false).then(function(o){
+  DTS.openBoth(null,false).then(function(o){
     return DTS.readData('data/sop-bank.enc.json',o.dk).then(function(d){
       var ok=((d&&d.questions)||[]).filter(function(q){return q.status==='approved';});
       var need=(d&&d.settings&&d.settings.count)||15;

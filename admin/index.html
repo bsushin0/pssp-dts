@@ -42,6 +42,22 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
     <a class="ac" href="../"><em class="tag">Home</em><b>Home</b><span>Go back to the home page to open Testing or Practice.</span></a>
   </div>
 
+  <section id="accts" hidden>
+    <h2>Admin accounts (root only)</h2>
+    <p>Each admin signs in with an SP number and a 6 to 8 digit PIN, on any device. Their name from this list goes on every evaluation and change they make. An admin without a name and PIN cannot sign in yet. Only root (SP 0) sees this section. Anyone who knows an admin PIN can use the site as that admin, so give each PIN only to its owner.</p>
+    <div class="tablewrap"><table id="aTab" style="width:100%;border-collapse:collapse"></table></div>
+    <h3 id="aFormT">Add an admin</h3>
+    <form id="aF" autocomplete="off" style="display:flex;flex-direction:column;gap:14px">
+      <div class="row">
+        <div class="grow"><label for="aN">Full name</label><input type="text" id="aN" autocomplete="off" placeholder="First and last name"></div>
+        <div class="grow"><label for="aS">SP number</label><input type="text" id="aS" autocomplete="off" inputmode="numeric"></div>
+        <div class="grow"><label for="aP" id="aPL">PIN (6 to 8 digits)</label><input type="text" class="secret" id="aP" name="new-pin" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore inputmode="numeric" maxlength="8" style="-webkit-text-security:disc;text-security:disc"></div>
+      </div>
+      <p class="err" id="aE" role="alert"></p>
+      <div class="row"><button type="submit" id="aB">Add admin</button><button type="button" class="alt" id="aX" hidden>Cancel edit</button><span class="note" id="aM" role="status"></span></div>
+    </form>
+  </section>
+
   <h2>Site status</h2>
   <div class="cards" id="status"></div>
 
@@ -54,20 +70,86 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
 </section>
 </main>
 
-<script src="../shared/dts.js?v=3"></script>
+<script src="../shared/dts.js?v=4"></script>
 <script>
 (function(){
   var $=function(s){return document.querySelector(s);};
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
   var CTX=null, LINKS={};
-  DTS.adminGate($('#gate'),function(ctx){ var nx=DTS.nextPath(); if(nx){ location.replace(DTS.ROOT+nx); return; } CTX=ctx; $('#hub').hidden=false; $('#who').textContent=ctx.who; load(); },{login:true});
+  DTS.adminGate($('#gate'),function(ctx){ var nx=DTS.nextPath(); if(nx){ location.replace(DTS.ROOT+nx); return; } CTX=ctx; $('#hub').hidden=false; $('#who').textContent=ctx.who; if(ctx.role==='root'){ $('#accts').hidden=false; loadAccts(); } load(); },{login:true});
   $('#lock').onclick=function(){ DTS.adminLock(); location.reload(); };
+  /* ----- admin accounts: root only ----- */
+  var ROS=[], ACCTS=[], EDITING=null;
+  function loadAccts(){
+    ROS=(CTX.p.roster||[]).map(function(r){ return Object.assign({},r); });
+    DTS.fetchAccounts().then(function(j){ ACCTS=j.accounts; }).catch(function(x){ $('#aE').textContent=(x&&x.message)||String(x); });
+    renderAccts();
+  }
+  function renderAccts(){
+    var rows=ROS.slice().sort(function(a,b){ return (+a.sp)-(+b.sp); });
+    $('#aTab').innerHTML='<tr style="text-align:left"><th>SP</th><th>Name</th><th>Status</th><th></th></tr>'+rows.map(function(a){
+      var st=a.role==='root'?'Root':(a.pending||!a.name?'Needs name and PIN':'Active');
+      return '<tr><td>'+esc(a.sp)+'</td><td>'+esc(a.name||'(not set)')+'</td><td>'+st+'</td><td><button type="button" class="alt" data-e="'+esc(a.sp)+'">'+(a.role==='root'?'Change PIN':'Edit')+'</button> '+(a.role==='root'?'':'<button type="button" class="alt" data-r="'+esc(a.sp)+'">Remove</button>')+'</td></tr>';
+    }).join('');
+  }
+  function formReset(){ EDITING=null; $('#aF').reset(); $('#aS').disabled=false; $('#aN').disabled=false; $('#aFormT').textContent='Add an admin'; $('#aB').textContent='Add admin'; $('#aX').hidden=true; $('#aPL').textContent='PIN (6 to 8 digits)'; }
+  /* The roster (inside the encrypted settings) and the account entries (data/accounts.json) are saved together in one commit. */
+  async function commit(roster, accts, msg){
+    var p2=Object.assign({},CTX.p,{roster:roster}), files=[{path:'data/private.enc.json',text:await DTS.sealBody(CTX.dk,p2)},{path:'data/accounts.json',text:JSON.stringify({v:1,accounts:accts},null,1)+'\n'}], gh=CTX.p.gh, m;
+    if(gh&&gh.token){ await DTS.ghCommit(gh,msg,files); m='Saved. Pages pick it up within a minute or two.'; }
+    else{ files.forEach(function(f){ var u=URL.createObjectURL(new Blob([f.text],{type:'application/json'})), a=document.createElement('a'); a.href=u; a.download=f.path.split('/').pop(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },4000); });
+      m='Autosave is off, so private.enc.json and accounts.json were downloaded. Upload both to the data folder in one commit.'; }
+    CTX.p=p2; ROS=roster.map(function(r){ return Object.assign({},r); }); ACCTS=accts; return m;
+  }
+  $('#aTab').addEventListener('click',function(e){
+    var b=e.target.closest('button'); if(!b) return; $('#aE').textContent=''; $('#aM').textContent='';
+    if(b.dataset.e!==undefined){
+      var a=ROS.filter(function(x){ return String(x.sp)===b.dataset.e; })[0]; if(!a) return;
+      EDITING=a.sp; $('#aFormT').textContent=a.role==='root'?'Change the root PIN':'Edit '+(a.name||'SP '+a.sp);
+      $('#aN').value=a.name||''; $('#aS').value=a.sp; $('#aS').disabled=true; $('#aN').disabled=(a.role==='root'); $('#aP').value='';
+      $('#aPL').textContent=(a.pending||!a.name)?'PIN (6 to 8 digits)':(a.role==='root'?'New root PIN (4 to 8 digits)':'New PIN (leave blank to keep the current one)'); $('#aB').textContent='Save'; $('#aX').hidden=false; $('#aN').focus(); $('#aF').scrollIntoView({block:'center'});
+    } else if(b.dataset.r!==undefined){
+      var r=ROS.filter(function(x){ return String(x.sp)===b.dataset.r; })[0]; if(!r||r.role==='root') return;
+      if(!confirm('Remove '+(r.name||'SP '+r.sp)+' (SP '+r.sp+')? They can no longer sign in. Their open sessions end at the next page they open. To fully lock out someone who already knows a PIN, also rotate the autosave token.')) return;
+      DTS.acctId(r.sp).then(function(id){ return commit(ROS.filter(function(x){ return String(x.sp)!==b.dataset.r; }),ACCTS.filter(function(x){ return x.id!==id; }),'Remove admin SP '+r.sp+' ('+CTX.who+')'); })
+        .then(function(m){ $('#aM').textContent='Removed. '+m; renderAccts(); }).catch(function(x){ $('#aE').textContent=(x&&x.message)||String(x); });
+    }
+  });
+  $('#aX').onclick=function(){ formReset(); $('#aE').textContent=''; };
+  $('#aF').addEventListener('submit',async function(e){
+    e.preventDefault(); var er=$('#aE'), btn=$('#aB'); er.textContent=''; $('#aM').textContent='';
+    var name=DTS.cleanName($('#aN').value), sp=DTS.cleanSp($('#aS').value), pin=$('#aP').value.trim();
+    try{
+      var cur=EDITING!==null?ROS.filter(function(x){ return String(x.sp)===String(EDITING); })[0]:null, isRoot=!!(cur&&cur.role==='root');
+      if(!isRoot&&name.split(' ').length<2) throw new Error('Enter the full name (first and last).');
+      if(!/^[0-9]+$/.test(sp)) throw new Error('The SP number is digits only.');
+      sp=String(parseInt(sp,10));
+      var needPin=!cur||cur.pending||!cur.name; if(needPin||pin){ var pp=DTS.pinProblem(pin,sp); if(pp) throw new Error(pp); }
+      btn.disabled=true; er.textContent='Saving… (this takes a few seconds)';
+      var roster=ROS.map(function(r){ return Object.assign({},r); }), accts=ACCTS.slice(), id=await DTS.acctId(sp);
+      if(!cur){
+        if(sp==='0') throw new Error('SP 0 is the root account.');
+        if(roster.some(function(x){ return String(x.sp)===sp; })) throw new Error('SP '+sp+' already has an account. Use Edit.');
+        roster.push({sp:sp,name:name,role:'admin'}); accts.push(await DTS.wrapAccount(sp,pin,CTX.dk));
+      } else {
+        roster=roster.map(function(x){ if(String(x.sp)!==String(cur.sp)) return x; var y=Object.assign({},x,{name:isRoot?'Root':name}); delete y.pending; return y; });
+        if(pin){
+          var sk=isRoot?DTS.rootSecret():''; if(isRoot&&!sk) throw new Error('This computer does not have the site key. Sign out and sign in as root again with the site key.');
+          accts=accts.filter(function(x){ return x.id!==id; }); accts.push(await DTS.wrapAccount(sp,pin,CTX.dk,sk));
+        }
+      }
+      var m=await commit(roster,accts,(cur?'Update':'Add')+' admin account SP '+sp+' ('+CTX.who+')');
+      er.textContent=''; $('#aM').textContent=(cur?'Saved. ':'Added. ')+m; formReset(); renderAccts();
+    }catch(x){ er.textContent=(x&&x.message)||String(x); }
+    btn.disabled=false;
+  });
+
 
   function card(t,v,cls){ return '<div class="ac"><em class="tag">'+esc(t)+'</em><b style="font-size:1.1rem">'+esc(v)+'</b>'+(cls?'':'')+'</div>'; }
   function load(){
     var st=[], p=CTX.p;
     st.push(['Autosave',(p.gh&&p.gh.token)?'On: saves go straight to the repository'+(DTS.DEV_BRANCH&&DTS.isDev?' (dev branch)':''):'Off: saves download a file to upload by hand']);
-    st.push(['Admins on the list',Array.isArray(p.admins)?String(p.admins.length)+' SP number'+(p.admins.length===1?'':'s'):'Not restricted']);
+    (function(){ var r=p.roster||[], n=r.filter(function(a){ return a.role!=='root'&&!a.pending&&a.name; }).length; st.push(['Admin accounts',n+' active'+(r.some(function(a){ return a.pending; })?', some need a name and PIN':'')]); })();
     DTS.readData('data/sop-bank.enc.json',CTX.dk).then(function(d){
       var q=(d&&d.questions)||[], c={approved:0,draft:0,review:0,retired:0}; q.forEach(function(x){ c[x.status]=(c[x.status]||0)+1; });
       var need=(d&&d.settings&&d.settings.count)||15;

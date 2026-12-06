@@ -1,5 +1,5 @@
 /* PSSP Digital Testing Site: shared unlock, session and helper code.
-   Loaded by the home page and by every test page. No passwords or answers live in this file. */
+   Loaded by the home page and by every test page. No PINs, keys or answers live in this file. */
 (function(){
   'use strict';
   var ROOT = new URL('..', document.currentScript.src).href;      /* site root, e.g. https://bsushin0.github.io/pssp-dts/ */
@@ -15,29 +15,129 @@
   var enc = new TextEncoder();
 
   function unb64(s){ var b=atob(s), u=new Uint8Array(b.length); for(var i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
-  async function kek(pw,salt,iter){
-    var base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']);
-    return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:salt,iterations:iter},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  /* ----- login model -----
+     Every admin has an SP number and a PIN (6 to 8 digits). data/accounts.json holds one small encrypted entry per admin: the
+     settings key, locked with a key made from that admin's SP number and PIN (PBKDF2, slow). A correct SP + PIN opens the entry
+     and then the settings (data/private.enc.json). The names and roles come from the roster inside those settings, so the name
+     on every evaluation and save is the one root entered. Nobody types a name.
+     Root (SP 0) is the exception: its entry is also locked with the site key, a long passphrase that is typed once on root's own
+     computer and kept in that browser. That is what stops root's short PIN from being the weak link.
+     The PINs are short and the files are public, so a determined person could guess an admin PIN offline. Keep admin PINs to
+     people you trust and rotate the autosave token each term (see SECURITY.md). */
+  function bytesB64(u8){ var s='',i; for(i=0;i<u8.length;i+=8192) s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192)); return btoa(s); }
+  var ACC_ITER=600000, ROOTKEY='pssp-dts-root';
+  function rootSecret(){ try{ return localStorage.getItem(ROOTKEY)||''; }catch(e){ return ''; } }
+  function setRootSecret(k){ try{ localStorage.setItem(ROOTKEY,String(k||'').trim()); }catch(e){} }
+  function forgetRoot(){ try{ localStorage.removeItem(ROOTKEY); }catch(e){} }
+  /* the settings key held by whoever is signed in on this page (testing sign-in first, otherwise the admin sign-in) */
+  function sessionKey(adminFirst){
+    var a=adminSession(), t=session(), s=adminFirst?(a||t):(t||a);
+    if(!s||!s.dk) return null; try{ return unb64(s.dk); }catch(e){ return null; }
   }
-  /* Opens data/private.enc.json with the test passcode or the admin passcode (same check the map test does).
-     adminOnly: accept the admin passcode only. Returns the decrypted settings. */
-  async function openBoth(pw, adminOnly){
+  async function fetchPrivate(){
     if(!(window.crypto&&crypto.subtle)) throw new Error('Use Edge or Chrome over https.');
     var r=await fetch(ROOT+'data/private.enc.json',{cache:'no-store'}); if(!r.ok) throw new Error('data/private.enc.json was not found.');
-    var j=await r.json(); if(j.v!==4) throw new Error('private.enc.json is from an older setup. Make a new one with vault-setup.html.');
-    var dk=null, names=adminOnly?['a']:['t','a'];
-    for(var n=0;n<names.length&&!dk;n++){
-      var w=j.wk[names[n]]; if(!w) continue;
-      try{ dk=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(w.iv)},await kek(names[n]==='a'?pw.trim():pw,unb64(w.salt),w.iter),unb64(w.c)); }catch(e){}
-    }
-    if(!dk) throw new Error(adminOnly?'Wrong admin passcode.':'Wrong passcode.');
+    return r.json();
+  }
+  async function fetchAccounts(){
+    var r=await fetch(ROOT+'data/accounts.json',{cache:'no-store'});
+    if(!r.ok) throw new Error('The admin accounts have not been set up. Root runs the one-time migration (admin/migrate.html).');
+    var j=await r.json(); if(!j||!Array.isArray(j.accounts)) throw new Error('data/accounts.json is not in the expected format.'); return j;
+  }
+  async function kekUse(pw,salt,iter,use){
+    var base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']);
+    return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:salt,iterations:iter},base,{name:'AES-GCM',length:256},false,use);
+  }
+  async function openBody(j,dk){
     var pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(j.iv)},await crypto.subtle.importKey('raw',dk,'AES-GCM',false,['decrypt']),unb64(j.c));
-    return {p:JSON.parse(new TextDecoder().decode(pt)),dk:dk};
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  async function sealBody(dk,p){
+    var iv=crypto.getRandomValues(new Uint8Array(12)), ct=await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},await crypto.subtle.importKey('raw',dk,'AES-GCM',false,['encrypt']),enc.encode(JSON.stringify(p)));
+    return JSON.stringify({v:6,iv:bytesB64(iv),c:bytesB64(new Uint8Array(ct))})+'\n';
+  }
+  /* Opens the settings with the key from the current sign-in. The first argument is kept only so older callers still work; it is ignored. */
+  async function openBoth(_ignored, adminOnly){
+    var dk=sessionKey(!!adminOnly); if(!dk) throw new Error('Sign in with your SP number and PIN first.');
+    var j=await fetchPrivate();
+    if(j.v!==6) throw new Error('Login has not been moved to SP number + PIN yet. Root runs the one-time migration (admin/migrate.html).');
+    try{ return {p:await openBody(j,dk),dk:dk}; }catch(e){ throw new Error('Your sign-in no longer matches the site. Sign in again.'); }
   }
   async function openPrivate(pw, adminOnly){ return (await openBoth(pw,adminOnly)).p; }
 
+  /* ----- accounts ----- */
+  async function acctId(sp){
+    var h=await crypto.subtle.digest('SHA-256',enc.encode('pssp-acct:'+String(parseInt(sp,10))));
+    return Array.prototype.slice.call(new Uint8Array(h),0,8).map(function(x){ return x.toString(16).padStart(2,'0'); }).join('');
+  }
+  function acctSecret(sp,pin,siteKey){ sp=String(parseInt(sp,10)); return sp==='0'?('r|'+String(siteKey||'').trim()+'|'+pin):('a|'+sp+'|'+pin); }
+  /* one encrypted entry: the settings key, locked by SP number + PIN (root: + site key) */
+  async function wrapAccount(sp,pin,dk,siteKey){
+    var salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+    var c=await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},await kekUse(acctSecret(sp,String(pin).trim(),siteKey),salt,ACC_ITER,['encrypt']),dk);
+    return {id:await acctId(sp),salt:bytesB64(salt),iter:ACC_ITER,iv:bytesB64(iv),c:bytesB64(new Uint8Array(c))};
+  }
+  function pinProblem(pin, sp){
+    var root=sp!==undefined&&String(parseInt(sp,10))==='0';
+    return (root?/^[0-9]{4,8}$/:/^[0-9]{6,8}$/).test(String(pin||'').trim())?'':(root?'The root PIN is 4 to 8 digits.':'A PIN is 6 to 8 digits.');
+  }
+  /* A few wrong tries in a row make the form wait. This only slows down someone at the keyboard. */
+  var FKEY='pssp-dts-fails';
+  function failState(){ try{ return JSON.parse(localStorage.getItem(FKEY)||'{}'); }catch(e){ return {}; } }
+  function throttleCheck(){ var f=failState(), w=(f.until||0)-Date.now(); if(w>0) throw new Error('Too many wrong tries. Wait '+Math.ceil(w/1000)+' seconds and try again.'); }
+  function throttleFail(){ var f=failState(); f.n=(f.n||0)+1; if(f.n>=5){ f.until=Date.now()+30000; f.n=0; } try{ localStorage.setItem(FKEY,JSON.stringify(f)); }catch(e){} }
+  function throttleClear(){ try{ localStorage.removeItem(FKEY); }catch(e){} }
+  /* Checks an SP number and PIN (root: and the site key). Returns {sp, name, role, dk, p}. The message never says which part was wrong. */
+  async function verifyLogin(sp,pin,siteKey){
+    sp=cleanSp(sp); pin=String(pin||'').trim();
+    if(!/^[0-9]+$/.test(sp)) throw new Error('Enter your SP number (digits only).');
+    sp=String(parseInt(sp,10));
+    var pp=pinProblem(pin,sp); if(pp) throw new Error(pp);
+    var secret=''; if(sp==='0'){ secret=String(siteKey||'').trim()||rootSecret(); if(!secret){ var ne=new Error('Root needs the site key on this computer. Enter it below.'); ne.needSiteKey=true; throw ne; } }
+    throttleCheck();
+    var acc=await fetchAccounts(), id=await acctId(sp), ent=acc.accounts.filter(function(x){ return x.id===id; })[0], dk=null, p=null, row=null;
+    if(ent){
+      try{ dk=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(ent.iv)},await kekUse(acctSecret(sp,pin,secret),unb64(ent.salt),ent.iter,['decrypt']),unb64(ent.c))); }catch(e){ dk=null; }
+    } else { try{ await kekUse('x',new Uint8Array(16),ACC_ITER,['decrypt']); }catch(e){} }
+    if(dk){
+      var j=await fetchPrivate();
+      if(j.v!==6) throw new Error('Login has not been moved to SP number + PIN yet. Root runs the one-time migration (admin/migrate.html).');
+      try{ p=await openBody(j,dk); }catch(e){ p=null; }
+      row=p&&(p.roster||[]).filter(function(x){ return String(x.sp)===sp&&!x.pending&&x.name; })[0];
+    }
+    if(!dk||!row){ throttleFail(); throw new Error(sp==='0'?'SP number, PIN or site key is not correct.':'SP number or PIN is not correct.'); }
+    throttleClear(); if(sp==='0') setRootSecret(secret);
+    return {sp:sp,name:row.name,role:row.role||'admin',dk:dk,p:p};
+  }
+
+  /* ----- one-time move from passcodes (private.enc.json v4) to SP number + PIN accounts (v6) ----- */
+  async function migrateToV6(adminPw, siteKey, rootPin){
+    adminPw=String(adminPw||'').trim(); siteKey=String(siteKey||'').trim();
+    if(siteKey.length<16) throw new Error('The site key must be at least 16 characters. Use a long passphrase.');
+    var pp=pinProblem(rootPin,0); if(pp) throw new Error(pp);
+    var j=await fetchPrivate();
+    if(j.v===6) throw new Error('Login was already moved to SP number + PIN.');
+    if(j.v!==4) throw new Error('private.enc.json is in an unexpected format (v'+j.v+').');
+    var dk, w=j.wk&&j.wk.a;
+    try{ dk=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(w.iv)},await kekUse(adminPw,unb64(w.salt),w.iter,['decrypt']),unb64(w.c))); }catch(e){ throw new Error('Wrong admin passcode.'); }
+    var p=await openBody(j,dk), old=(Array.isArray(p.admins)?p.admins:[]).map(Number).filter(function(n){ return n>0; });
+    /* the map overrides file is locked with p.ovk, or with the passcode when there is none: keep it readable */
+    if(!p.ovk){
+      var ro=await fetch(ROOT+'data/overrides.enc.json',{cache:'no-store'});
+      if(ro.ok){
+        var oj=await ro.json(), good=false;
+        try{ await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(oj.iv)},await kekUse(adminPw,unb64(oj.salt),oj.iter,['decrypt']),unb64(oj.c)); good=true; }catch(e){}
+        if(!good) throw new Error('The saved map edits (data/overrides.enc.json) cannot be opened with the admin passcode, and the settings have no separate key for them. Stopping so nothing is lost. Ask for help before migrating.');
+        p.ovk=adminPw;
+      } else { p.ovk=bytesB64(crypto.getRandomValues(new Uint8Array(24))); }
+    }
+    delete p.ap; delete p.admins;
+    p.roster=[{sp:'0',name:'Root',role:'root'}].concat(old.map(function(n){ return {sp:String(n),name:'',role:'admin',pending:true}; }));
+    var accts={v:1,accounts:[await wrapAccount(0,rootPin,dk,siteKey)]};
+    return {p:p,dk:dk,files:[{path:'data/private.enc.json',text:await sealBody(dk,p)},{path:'data/accounts.json',text:JSON.stringify(accts,null,1)+'\n'}],pending:old};
+  }
+
   /* ----- encrypted data files (data/*.enc.json), locked with the settings key that sits inside private.enc.json ----- */
-  function b64(u8){ var s='',i; for(i=0;i<u8.length;i++) s+=String.fromCharCode(u8[i]); return btoa(s); }
   async function readData(path, dk){
     var r=await fetch(ROOT+path,{cache:'no-store'}); if(r.status===404) return null; if(!r.ok) throw new Error(path+' could not be loaded ('+r.status+').');
     var j=await r.json(); if(j.v!==1) throw new Error(path+' is in an unknown format.');
@@ -48,7 +148,7 @@
   async function sealData(dk, obj){
     var key=await crypto.subtle.importKey('raw',dk,'AES-GCM',false,['encrypt']), iv=crypto.getRandomValues(new Uint8Array(12));
     var ct=await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,enc.encode(JSON.stringify(obj)));
-    return JSON.stringify({v:1,iv:b64(iv),c:b64(new Uint8Array(ct))})+'\n';
+    return JSON.stringify({v:1,iv:bytesB64(iv),c:bytesB64(new Uint8Array(ct))})+'\n';
   }
 
   /* ----- session: kept for this browser tab only ----- */
@@ -56,15 +156,15 @@
   var NKEY='pssp-dts-note';
   try{
     var nav=(performance.getEntriesByType&&performance.getEntriesByType('navigation')||[])[0];
-    if(nav&&nav.type==='reload'){ sessionStorage.removeItem(KEY); sessionStorage.setItem(NKEY,'This page was refreshed, so testing was locked. Enter the passcode and the evaluator details again.'); }
+    if(nav&&nav.type==='reload'){ sessionStorage.removeItem(KEY); sessionStorage.setItem(NKEY,'This page was refreshed, so testing was locked. Sign in again with your SP number and PIN.'); }
     else{
       var r0=JSON.parse(sessionStorage.getItem(KEY)||'null');
       /* a test was started and never finished (the evaluator left it with Back or a typed address): lock, so it cannot be redone or edited */
-      if(r0&&r0.inTest){ sessionStorage.removeItem(KEY); sessionStorage.setItem(NKEY,'A test was started and not finished, so testing was locked. Enter the passcode and the evaluator details again.'); }
+      if(r0&&r0.inTest){ sessionStorage.removeItem(KEY); sessionStorage.setItem(NKEY,'A test was started and not finished, so testing was locked. Sign in again with your SP number and PIN.'); }
     }
   }catch(e){}
   /* coming back to a test page from the browser's back/forward cache counts as leaving it */
-  window.addEventListener('pageshow',function(e){ try{ if(e.persisted){ var r=JSON.parse(sessionStorage.getItem(KEY)||'null'); if(r&&r.inTest){ sessionStorage.removeItem(KEY); sessionStorage.setItem(NKEY,'A test was started and not finished, so testing was locked. Enter the passcode and the evaluator details again.'); location.replace(location.href); } } }catch(x){} });
+  window.addEventListener('pageshow',function(e){ try{ if(e.persisted){ var r=JSON.parse(sessionStorage.getItem(KEY)||'null'); if(r&&r.inTest){ sessionStorage.removeItem(KEY); sessionStorage.setItem(NKEY,'A test was started and not finished, so testing was locked. Sign in again with your SP number and PIN.'); location.replace(location.href); } } }catch(x){} });
   function takeNote(){ try{ var m=sessionStorage.getItem(NKEY); sessionStorage.removeItem(NKEY); return m||''; }catch(e){ return ''; } }
   function raw(){ try{ return JSON.parse(sessionStorage.getItem(KEY)||'null'); }catch(e){ return null; } }
   function save(s){ s.at=Date.now(); try{ sessionStorage.setItem(KEY,JSON.stringify(s)); }catch(e){} }
@@ -74,12 +174,11 @@
     if(Date.now()-(s.at||0) > TIMEOUT_MIN*60000){ lock(); return null; }
     return s;
   }
-  async function unlock(pw, evName, evSp){
-    evName=String(evName||'').trim().replace(/\s+/g,' '); evSp=String(evSp||'').trim().replace(/^sp[\s#.\-]*/i,'');
-    if(evName.split(' ').length<2) throw new Error('Enter the evaluator full name (first and last).');
-    if(!/^[0-9]+$/.test(evSp)) throw new Error('Enter the evaluator SP number (digits only).');
-    await openPrivate(pw,false);
-    save({pw:pw, evName:evName, evSp:evSp, taker:null});
+  /* Testing sign-in: SP number + PIN. The name comes from the admin roster, so it cannot be mistyped or borrowed. */
+  async function unlock(evSp, pin){
+    var a=await verifyLogin(evSp,pin);
+    if(a.role==='root') throw new Error('Root manages accounts and cannot run tests. Sign in with your own admin SP number.');
+    save({evName:a.name, evSp:a.sp, dk:bytesB64(a.dk), taker:null});
   }
   function setTaker(name, sp){
     var s=session(); if(!s) return false;
@@ -117,6 +216,15 @@
   }
   function b64(text){ return btoa(unescape(encodeURIComponent(text))); }
 
+  /* Several files in ONE signed commit (all or nothing). files: [{path, text}] */
+  async function ghCommit(gh, msg, files){
+    var br=branchFor(gh), last=null;
+    for(var g=0;g<4;g++){
+      try{ await ghGql(gh,br,msg,{additions:files.map(function(f){ return {path:f.path,contents:b64(f.text)}; })}); return; }
+      catch(e){ last=e; if(!e.stale) break; await new Promise(function(res){ setTimeout(res,700*(g+1)); }); }
+    }
+    throw last||new Error('Could not save.');
+  }
   /* Saves a file to the repository with the autosave token from the settings (admin pages only). */
   async function ghPut(gh, path, text, msg){
     var br=branchFor(gh), url='https://api.github.com/repos/'+gh.repo+'/contents/'+path;
@@ -186,17 +294,19 @@
   function adminSession(){ var s=araw(); if(!s) return null; if(Date.now()-(s.at||0)>TIMEOUT_MIN*60000){ adminLock(); return null; } return s; }
   function cleanName(n){ return String(n||'').trim().replace(/\s+/g,' '); }
   function cleanSp(n){ return String(n||'').trim().replace(/^sp[\s#.\-]*/i,''); }
-  async function adminSignIn(pw,name,sp){
-    name=cleanName(name); sp=cleanSp(sp);
-    if(name.split(' ').length<2) throw new Error('Enter your full name (first and last).');
-    if(!/^[0-9]+$/.test(sp)) throw new Error('Enter your SP number (digits only).');
-    var o=await openBoth(pw,true);
-    if(Array.isArray(o.p.admins)&&o.p.admins.indexOf(+sp)<0) throw new Error('SP '+sp+' is not on the admin list.');
-    asave({pw:pw.trim(),name:name,sp:sp}); o.name=name; o.sp=sp; o.who=name+', SP '+sp; return o;
+  async function adminSignIn(sp,pin,siteKey){
+    var a=await verifyLogin(sp,pin,siteKey);
+    asave({name:a.name,sp:a.sp,role:a.role,dk:bytesB64(a.dk)});
+    var o=await openBoth(null,true); o.name=a.name; o.sp=a.sp; o.role=a.role; o.who=a.name+', SP '+a.sp; return o;
   }
+  /* Re-checks the roster every time, so removing an admin ends their open sessions at the next page. */
   async function adminOpen(){
     var s=adminSession(); if(!s) return null;
-    try{ var o=await openBoth(s.pw,true); o.name=s.name; o.sp=s.sp; o.who=s.name+', SP '+s.sp; asave(s); return o; }catch(e){ adminLock(); return null; }
+    try{
+      var o=await openBoth(null,true), r=(o.p.roster||[]).filter(function(x){ return String(x.sp)===String(s.sp)&&!x.pending&&x.name; })[0];
+      if(!r) throw new Error('gone');
+      o.name=r.name; o.sp=String(r.sp); o.role=r.role||'admin'; o.who=r.name+', SP '+r.sp; asave({name:o.name,sp:o.sp,role:o.role,dk:s.dk}); return o;
+    }catch(e){ adminLock(); return null; }
   }
   /* Puts the admin sign-in form into a <section> and calls ready(ctx) once an admin is in. Already signed in: no form. */
   /* The sign-in form lives only on the admin hub (opts.login). Every other admin page sends you there and brings you back after. */
@@ -207,14 +317,17 @@
     adminOpen().then(function(o){ if(o) return go(o);
       if(!opts.login){ var rel=location.href.slice(ROOT.length).split(/[?#]/)[0]; if(rel&&rel.slice(-1)!=='/'&&!/\.html$/.test(rel)) rel+='.html'; location.replace(ROOT+'admin/'+(rel?'?next='+encodeURIComponent(rel):'')); return; }
       sec.hidden=false;
-      sec.innerHTML='<h2>Admin sign-in</h2><p>Enter the admin passcode, your full name and your SP number. Your name and SP number are recorded with every save. You sign in once for all setup pages.</p>'
-        +'<form autocomplete="off" style="display:flex;flex-direction:column;gap:14px"><div><label for="agP">Admin passcode</label><input type="password" id="agP" autocomplete="current-password"></div>'
-        +'<div class="row"><div class="grow"><label for="agN">Full name</label><input type="text" id="agN" autocomplete="off" placeholder="First and last name"></div>'
-        +'<div class="grow"><label for="agS">SP number</label><input type="text" id="agS" autocomplete="off" inputmode="numeric" placeholder="Your SP number"></div></div>'
+      var SEC='-webkit-text-security:disc;text-security:disc';
+      sec.innerHTML='<h2>Admin sign-in</h2><p>Enter your SP number and PIN. Your name and SP number are recorded with every save. You sign in once for all setup pages.</p>'
+        +'<form autocomplete="off" style="display:flex;flex-direction:column;gap:14px"><div class="row"><div class="grow"><label for="agS">SP number</label><input type="text" id="agS" name="sp-no" autocomplete="off" inputmode="numeric" placeholder="Your SP number"></div>'
+        +'<div class="grow"><label for="agP">PIN</label><input type="text" class="secret" id="agP" name="pin-code" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore inputmode="numeric" maxlength="8" style="'+SEC+'"></div></div>'
+        +'<div id="agKw" hidden><label for="agK">Site key (root only, first time on this computer)</label><input type="text" class="secret" id="agK" name="site-key" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="'+SEC+'"></div>'
         +'<p class="err" role="alert"></p><div class="row"><button type="submit">Sign in</button><a class="btn alt" href="'+ROOT+'">Home</a></div></form>';
-      var f=sec.querySelector('form'), er=sec.querySelector('.err'), b=sec.querySelector('button[type=submit]');
+      var f=sec.querySelector('form'), er=sec.querySelector('form .err'), b=sec.querySelector('button[type=submit]'), sp=sec.querySelector('#agS');
+      function kw(){ sec.querySelector('#agKw').hidden=!(String(parseInt(cleanSp(sp.value),10))==='0'&&!rootSecret()); }
+      sp.addEventListener('input',kw); kw();
       f.addEventListener('submit',function(e){ e.preventDefault(); er.textContent='Signing in…'; b.disabled=true;
-        adminSignIn(sec.querySelector('#agP').value,sec.querySelector('#agN').value,sec.querySelector('#agS').value).then(function(o){ go(o); }).catch(function(x){ er.textContent=(x&&x.message)||String(x); b.disabled=false; });
+        adminSignIn(sp.value,sec.querySelector('#agP').value,sec.querySelector('#agK').value).then(function(o){ sec.querySelector('#agP').value=''; sec.querySelector('#agK').value=''; go(o); }).catch(function(x){ if(x&&x.needSiteKey) sec.querySelector('#agKw').hidden=false; er.textContent=(x&&x.message)||String(x); b.disabled=false; });
       });
     });
   }
@@ -233,7 +346,7 @@
     try{ Object.defineProperty(window,'PSSPVault',{configurable:true,get:function(){ return v; },set:function(x){ v=wrap(x); }}); if(v) wrap(v); }catch(e){}
   })();
 
-  window.DTS={nextPath:nextPath,ROOT:ROOT,isDev:isDev,DEV_BRANCH:DEV_BRANCH,branchFor:branchFor,TIMEOUT_MIN:TIMEOUT_MIN,openPrivate:openPrivate,openBoth:openBoth,readData:readData,sealData:sealData,adminSession:adminSession,adminSignIn:adminSignIn,adminOpen:adminOpen,adminLock:adminLock,adminGate:adminGate,saveFile:saveFile,ghDelete:ghDelete,ghAppend:ghAppend,session:session,begin:begin,finish:finish,takeNote:takeNote,unlock:unlock,lock:lock,setTaker:setTaker,ghPut:ghPut};
+  window.DTS={nextPath:nextPath,ROOT:ROOT,isDev:isDev,DEV_BRANCH:DEV_BRANCH,branchFor:branchFor,TIMEOUT_MIN:TIMEOUT_MIN,openPrivate:openPrivate,openBoth:openBoth,readData:readData,sealData:sealData,adminSession:adminSession,adminSignIn:adminSignIn,adminOpen:adminOpen,adminLock:adminLock,adminGate:adminGate,saveFile:saveFile,ghDelete:ghDelete,ghAppend:ghAppend,session:session,begin:begin,finish:finish,takeNote:takeNote,unlock:unlock,lock:lock,sessionKey:sessionKey,rootSecret:rootSecret,setRootSecret:setRootSecret,forgetRoot:forgetRoot,verifyLogin:verifyLogin,fetchAccounts:fetchAccounts,wrapAccount:wrapAccount,acctId:acctId,sealBody:sealBody,pinProblem:pinProblem,migrateToV6:migrateToV6,ghCommit:ghCommit,cleanName:cleanName,cleanSp:cleanSp,setTaker:setTaker,ghPut:ghPut};
 
   /* a small banner so nobody mistakes a preview copy for the live site */
   if(isDev){ document.addEventListener('DOMContentLoaded',function(){ var b=document.createElement('div'); b.textContent='Preview copy (dev). Not the live testing site.'; b.style.cssText='position:fixed;left:0;bottom:0;z-index:99999;background:#8A6410;color:#fff;font:600 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;padding:3px 10px'; b.className='noprint'; document.body.appendChild(b); }); }

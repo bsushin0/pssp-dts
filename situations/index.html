@@ -128,7 +128,7 @@ td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
 </section>
 </main>
 
-<script src="../shared/dts.js?v=3"></script>
+<script src="../shared/dts.js?v=4"></script>
 <script src="../shared/vault-save.js?v=3"></script>
 <script src="../shared/pdf.js?v=2"></script>
 <script>
@@ -145,7 +145,7 @@ td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
 
   /* ----- start ----- */
   if(!SES){ fail('An administrator unlocks testing on the home page before a test starts.'); return; }
-  DTS.openBoth(SES.pw,false).then(function(o){
+  DTS.openBoth(null,false).then(function(o){
     return DTS.readData('data/situations.enc.json',o.dk).then(function(d){
       if(!d||!Array.isArray(d.topics)||!d.topics.length) throw new Error('The Situations topics have not been set up yet. An admin can add them on Situations setup.');
       S=d; GH=o.p.gh||null; buildLocations(o.p); boot();

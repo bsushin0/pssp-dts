@@ -2,7 +2,7 @@
 
 One site for Purdue Student Safety Patrol testing and practice, served from the `main` branch of this repo with GitHub Pages: <https://bsushin0.github.io/pssp-dts/>
 
-- **Testing** (admins): an admin unlocks once on the home page with the test passcode, their full name and SP number, enters the SP being tested, then starts a test. The unlock ends after 60 minutes with no activity, when the tab closes, or on sign out. A test cannot be redone or edited once started.
+- **Testing** (admins): an admin signs in once on the home page with their SP number and PIN (their name comes from the admin account list), enters the SP being tested, then starts a test. The unlock ends after 60 minutes with no activity, when the tab closes, or on sign out. A test cannot be redone or edited once started.
 - **Practice** (every SP, no login): campus map practice, radio codes practice, and links to the SOP and Common Situations in SharePoint.
 
 ## The tests
@@ -38,6 +38,17 @@ data/                 settings the pages load (codes list, encrypted test data, 
 database/             encrypted test results, one file per test, plus deleted-reports.txt
 practice.html, admin.html   forward old links to map/
 ```
+
+## Sign-in: SP number and PIN
+
+- Each admin has an SP number and a 6 to 8 digit PIN. Everything except the results vault signs in this way: Testing, the Admin home and all setup pages, the in-test Admin and Admin review, and report deletion. The vault keeps its own password.
+- Signing in checks the SP number and PIN against `data/accounts.json`. The name and SP number come from the admin roster that root keeps (inside the encrypted settings), and they are used for every evaluation, change, save and deletion. Nobody types a name.
+- It works on any device and browser. There is nothing to set up, so trainees can test on their own devices.
+- The PIN fields are plain text boxes that show dots, with autofill turned off, so browsers do not offer to save the PIN.
+- **Root** is SP 0. Root manages the admin names, SP numbers and PINs on the Admin home (Admin accounts). Root also needs the **site key**, a long passphrase, the first time it signs in on a computer. It is kept in that browser after that. Root cannot start a test.
+- Removing an admin ends their open session at the next page. It does not lock out someone who already knows a PIN and has used it: the settings key and the autosave token are still in what they opened. For that, also rotate the autosave token (see SECURITY.md).
+- A new admin: root adds them (name, SP number, PIN) and gives them the PIN.
+- One-time move from the old passcodes: `admin/migrate.html` (needs the current admin passcode). The previous settings file stays in the repo history.
 
 ## How saving works
 
@@ -91,7 +102,7 @@ Spelling doesn't need to be perfect, and common nicknames and abbreviations are 
 
 ## For admins
 
-**Starting a test.** Unlock Testing once on the home page (the test passcode, your full name and SP number), enter the SP being tested, then click CMT or Map refresher only. It opens straight to that version's start screen with the SP's name and number filled in. Hand the screen to the SP. Your name prints at the bottom of the report as "Full Name, SP ##". When you're done for the day, sign out on Testing home.
+**Starting a test.** Sign in to Testing once on the home page (your SP number and PIN), enter the SP being tested, then click CMT or Map refresher only. It opens straight to that version's start screen with the SP's name and number filled in. Hand the screen to the SP. Your name prints at the bottom of the report as "Full Name, SP ##". When you're done for the day, sign out on Testing home.
 
 **After the test.** If autosave is on, results save themselves. When the SP clicks Finish, the encrypted record is added to the `database` folder in this repo and the status line under the buttons says so. Approving a change in Admin review saves it again the same way.
 
@@ -99,7 +110,7 @@ Still do this every time: click Printable report, then Download report, and save
 
 If the status line says it couldn't save, click Save to database to try again. It saves straight to the `database` folder and nothing downloads to your computer. Only if autosave is off does the button download a file, and then you upload it to the `database` folder by hand (Add file, Upload files, Commit). Results only exist in the open tab until they're saved, so don't close it on an error.
 
-**Reviewing and changing a result.** Use Admin review. You'll need the admin passcode and your own SP number. Every admin SP number is checked, and your name goes on any change you make.
+**Reviewing and changing a result.** Use Admin review. You sign in with your SP number and PIN. Your name comes from the admin account list and goes on any change you make.
 
 - You can mark a missed item as correct or a correct one as wrong, with a reason. Changes are only pending until you click Approve and save. Revert throws them away.
 - To change the overall grade, use the Change grade button next to the grade.
@@ -107,12 +118,12 @@ If the status line says it couldn't save, click Save to database to try again. I
 
 **Cancelling a test.** If a test has started and you click Admin on the test page, you get a Cancel this test button and the Test records list. Click Cancel twice to confirm. The test is thrown away without saving anything and the page goes back to the first screen. Admin mode on the test page is only for what happens during and after a test.
 
-**Test setup (admin page).** Everything that changes the test itself is on `admin.html`. Open it from the Test setup link on the test page's first screen. It is one sign-in screen: the admin passcode, your full name and your SP number are all checked together. If autosave is on, every change is saved to this repo and every admin gets it the next time they unlock the test. The practice page follows the changes too. If autosave is off, changes stay on that computer only.
+**Test setup (admin page).** Everything that changes the test itself is on `admin.html`. Open it from the Test setup link on the test page's first screen. It opens from your Admin home sign-in (SP number and PIN), with no second prompt. If autosave is on, every change is saved to this repo and every admin gets it the next time they unlock the test. The practice page follows the changes too. If autosave is off, changes stay on that computer only.
 
 - **Items.** Click one on the map or in the list. You can fix its name, label or address, add accepted answers, mark it required, or leave it out of the test. Try an answer lets you check what would count.
 - **Update buildings from a new campus map.** Choose the new map's building list (a PDF, CSV, JSON or text file) or paste it. Compare reads it and checks it against the buildings already in the test. Buildings that are new get looked up through the state address records and the state building footprints, with OpenStreetMap as a backup, and the outline shows on the map. Fix the abbreviation or address and click Find, or click Place on map and then the building. If the outline doesn't match what is really there, click Draw outline and click each corner on the map (zoom in first), or Adjust outline to drag a corner, drag a gold dot to add one and double-click a corner to remove it. Each row also has a kind: Building, Landmark or Area. Buildings in the test that aren't on the new list show up as possibly removed. Tick the ones to take out. Nothing changes until you click Apply changes. After applying, reload the page to see the new map. A list of names only can miss renamed buildings, so check each row first.
 - **Remove a building.** Pick it, then use Remove this building from the map.
-- **Test settings.** The size of the refresher test and the list of admin SP numbers. The pass mark stays at 90% plus every required item.
+- **Test settings.** The size of the refresher test. Admin names, SP numbers and PINs are managed by root on the Admin home. The pass mark stays at 90% plus every required item.
 
 **Refresher reports** are short on purpose. They show the grade and the items the SP missed. Initial reports show everything.
 
@@ -134,6 +145,6 @@ Practice shows the correct names, so it's not the test. Don't use it to take the
 
 ## Things to know
 
-- There are three passwords: the test passcode (unlocks the test), the admin passcode (Admin mode, Admin review, grade changes and Test setup) and the vault password (saved results). Give the admin passcode and vault password only to admins. They can be changed separately with `vault-setup.html` (kept in the private SharePoint folder, not in this repo). Admin and vault passwords are different from the autosave token.
+- Everything except the results vault signs in with an **SP number and PIN** (see Sign-in below). The vault keeps its own password. The vault password is different from the autosave token.
 - The protection is basic and meant to keep trainees from reading the answers during a proctored test. A short password could be guessed by someone who downloads the encrypted files.
 - Tests aren't stored in the browser. Wait for the saved message before you close the tab.

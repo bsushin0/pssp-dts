@@ -41,12 +41,11 @@
 <!-- ============ 2b. testing: unlock ============ -->
 <section id="unlock" hidden>
   <div class="row" style="justify-content:space-between"><h2>Testing: admin unlock</h2><a class="note" href="./">Home</a></div>
-  <p>An administrator unlocks testing before it starts. Enter the test passcode and your full name and SP number. They print on every report. You only do this once for all tests.</p>
+  <p>An administrator unlocks testing before it starts. Enter your SP number and PIN. Your name comes from your admin account and prints on every report. You only do this once for all tests.</p>
   <form id="unlF" autocomplete="off" style="display:flex;flex-direction:column;gap:14px">
-    <div><label for="uP">Test passcode</label><input type="password" id="uP" autocomplete="current-password"></div>
     <div class="row">
-      <div class="grow"><label for="uN">Evaluator full name</label><input type="text" id="uN" autocomplete="off" placeholder="First and last name"></div>
-      <div class="grow"><label for="uS">Evaluator SP number</label><input type="text" id="uS" autocomplete="off" inputmode="numeric" placeholder="Your SP number"></div>
+      <div class="grow"><label for="uS">SP number</label><input type="text" id="uS" name="sp-no" autocomplete="off" inputmode="numeric" placeholder="Your SP number"></div>
+      <div class="grow"><label for="uP">PIN</label><input type="text" class="secret" id="uP" name="pin-code" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore inputmode="numeric" maxlength="8" style="-webkit-text-security:disc;text-security:disc"></div>
     </div>
     <p class="err" id="uErr" role="alert"></p>
     <div class="row"><button type="submit" id="uB">Unlock</button></div>
@@ -85,7 +84,7 @@
 </section>
 </main>
 
-<script src="shared/dts.js?v=3"></script>
+<script src="shared/dts.js?v=4"></script>
 <script>
 (function(){
   var $=function(s){return document.querySelector(s);};
@@ -95,7 +94,7 @@
     if(h==='practice'){ show('practice'); return; }
     if(h==='testing'){
       var s=DTS.session();
-      if(!s){ show('unlock'); var nt=DTS.takeNote(); if(nt) $('#uErr').textContent=nt; $('#uP').focus(); return; }
+      if(!s){ show('unlock'); var nt=DTS.takeNote(); if(nt) $('#uErr').textContent=nt; $('#uS').focus(); return; }
       $('#whoEv').textContent=s.evName+', SP '+s.evSp;
       $('#tN').value=(s.taker&&s.taker.name)||''; $('#tS').value=(s.taker&&s.taker.sp)||'';
       $('#idleNote').textContent='Testing locks itself after '+DTS.TIMEOUT_MIN+' minutes with no activity, when this page is refreshed, when this tab is closed, or when you sign out.';
@@ -107,7 +106,7 @@
 
   $('#unlF').addEventListener('submit',async function(e){
     e.preventDefault(); var m=$('#uErr'); m.textContent='Unlocking…'; $('#uB').disabled=true;
-    try{ await DTS.unlock($('#uP').value,$('#uN').value,$('#uS').value); m.textContent=''; $('#uP').value=''; route(); }
+    try{ await DTS.unlock($('#uS').value,$('#uP').value); m.textContent=''; $('#uP').value=''; $('#uS').value=''; route(); }
     catch(er){ m.textContent=(er&&er.message)||String(er); }
     $('#uB').disabled=false;
   });
