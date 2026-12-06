@@ -65,13 +65,6 @@
    "c": "RZnqaxMb6bGlE+KfZhrCzEYJX19A57VTb3vSVy1lU8kHPSGlxHZNlF08W1bUbghn"
   },
   {
-   "id": "929445028100485a",
-   "salt": "iOPYahIH8wB1w+KvT4z79A==",
-   "iter": 600000,
-   "iv": "RknpCz/+gIt1mJ3Q",
-   "c": "KpFPh4+1JqKyoZNMXBIoCrGbwHQCw6o8xPix/MVL4NGgudl9kNMaEtGZMnZsJAcg"
-  },
-  {
    "id": "f209af2dac5f67d0",
    "salt": "c/NzmwdlcdB9IghpLLf9ew==",
    "iter": 600000,
