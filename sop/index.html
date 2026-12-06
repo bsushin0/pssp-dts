@@ -108,6 +108,7 @@ td.ok{color:var(--ok);font-weight:700}td.no{color:var(--bad);font-weight:700}
 </main>
 
 <script src="../shared/dts.js?v=4"></script>
+<script src="../shared/refresher.js?v=1"></script>
 <script src="../shared/vault-save.js?v=3"></script>
 <script src="../shared/pdf.js?v=2"></script>
 <script src="../shared/codes-grade.js"></script>
@@ -120,29 +121,32 @@ td.ok{color:var(--ok);font-weight:700}td.no{color:var(--bad);font-weight:700}
   function show(id){ ['cover','run','report'].forEach(function(x){ $('#'+x).hidden=(x!==id); }); window.scrollTo(0,0); }
   function dstr(d){ return d.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})+', '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
   var HINT0=$('#pHint').textContent;
+  /* inside the Refresher: a smaller draw, no cover, and the answers go to the combined review instead of a report here */
+  var CH=REF.inChain('sop');
 
   if(!SES){ fail('An administrator unlocks testing on the home page before a test starts.'); return; }
   DTS.openBoth(null,false).then(function(o){
     return DTS.readData('data/sop-bank.enc.json',o.dk).then(function(d){
       var ok=((d&&d.questions)||[]).filter(function(q){return q.status==='approved';});
-      var need=(d&&d.settings&&d.settings.count)||15;
+      var need=CH?REF.SIZE.sop:((d&&d.settings&&d.settings.count)||15);
       if(!d||ok.length<need) throw new Error('The SOP question bank has '+ok.length+' approved question'+(ok.length===1?'':'s')+' and needs at least '+need+'. An admin can approve more on SOP setup.');
       B=d; GH=o.p.gh||null; boot(ok);
     });
   }).catch(function(e){ fail((e&&e.message)||String(e)); });
 
-  var POOL=[];
+  var POOL=[], COUNT=0;
   function boot(ok){
-    POOL=ok; var n=B.settings.count, w=B.settings.maxWrong;
+    POOL=ok; COUNT=CH?REF.SIZE.sop:B.settings.count; var n=COUNT, w=B.settings.maxWrong;
     $('#facts').textContent=n+' questions drawn at random from the current SOP'+(B.sopVersion?' ('+B.sopVersion+')':'')+'. Pass mark: no more than '+w+' wrong.';
     if(SES.taker){ $('#nm').value=SES.taker.name||''; $('#sp').value=SES.taker.sp||''; }
     show('cover');
+    if(CH){ var rs=REF.get(); $('#nm').value=rs.name; $('#sp').value=rs.sp; $('#start').click(); }
   }
   $('#start').onclick=function(){
     var nm=$('#nm').value.trim().replace(/\s+/g,' '), sp=$('#sp').value.trim().replace(/^sp[\s#.\-]*/i,''), e=$('#coverErr');
     if(nm.split(' ').length<2){ e.textContent='Enter your full name (first and last).'; return; } if(!/^\d+$/.test(sp)){ e.textContent='Enter your SP number (digits only).'; return; }
     e.textContent=''; DTS.begin(nm,sp); RID='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); window.onbeforeunload=function(){ return FIN?undefined:'This test is in progress. A new visit needs a new login.'; }; who={name:nm,sp:sp,when:new Date()};
-    Q=CODES.shuffle(POOL.slice()).slice(0,B.settings.count); ANS=Q.map(function(q){ return q.type==='list'?new Array(Math.max(q.need||q.key.length,1)).fill(''):''; });
+    Q=CODES.shuffle(POOL.slice()).slice(0,COUNT||B.settings.count); ANS=Q.map(function(q){ return q.type==='list'?new Array(Math.max(q.need||q.key.length,1)).fill(''):''; });
     cur=0; PARTS=null; REV=null; EDIT=null; FIN=false; document.body.classList.remove('unrev'); draw(); show('run');
   };
 
@@ -171,7 +175,12 @@ td.ok{color:var(--ok);font-weight:700}td.no{color:var(--bad);font-weight:700}
     if(cur<Q.length-1){ cur++; draw(); return; }
     var blank=[]; Q.forEach(function(q,i){ var a=ANS[i]; if(Array.isArray(a)?!a.some(function(x){return x.trim();}):!String(a).trim()) blank.push(i+1); });
     if(blank.length&&!confirm('No answer for question'+(blank.length>1?'s ':' ')+blank.join(', ')+'. Finish anyway? Blank answers count as wrong.')) return;
-    grade(); FIN=true; render(); gate(); show('report'); toVault();
+    grade();
+    if(CH){
+      REF.record('sop',PARTS.map(function(p){ return {n:'SOP \u00b7 '+p.label,key:p.key,given:p.given,ok:!!p.auto,auto:!!p.auto}; }));
+      FIN=true; window.onbeforeunload=null; try{ DTS.finish(); }catch(e){} location.replace(REF.nextUrl()); return;
+    }
+    FIN=true; render(); gate(); show('report'); toVault();
   };
 
   /* ----- grading: one mark per part ----- */

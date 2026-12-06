@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Refresher · PSSP Digital Testing Site</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/dts.css?v=2">
+<style>
+.facts{display:flex;gap:10px;flex-wrap:wrap}
+.facts div{border:1.5px solid var(--ink2);padding:10px 14px;min-width:110px;background:var(--bg)}
+.facts b{display:block;font:700 1.6rem/1 var(--display)}
+.facts span{font:600 .66rem var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink2)}
+.steps{margin:0;padding-left:20px;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
+.verdict{font:700 1.1rem var(--display);text-transform:uppercase;letter-spacing:.06em;padding:4px 12px;border:2px solid;display:inline-block}
+.verdict.pass{color:var(--ok)}.verdict.fail{color:var(--bad)}
+.big{font:700 3rem/1 var(--display);font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th{font:600 .68rem var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink2);text-align:left;padding:6px 8px;border-bottom:2px solid var(--ink2)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+td.ok{color:var(--ok);font-weight:700}td.no{color:var(--bad);font-weight:700}
+td.act{width:130px}td.act button{padding:4px 8px;font-size:.78rem}
+.sec{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline;margin:6px 0 0}
+.sec b{font:700 1.1rem var(--display);text-transform:uppercase;letter-spacing:.04em}
+.tagc{display:block;font:600 .62rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+.arv{border:2px solid var(--gold);padding:12px;display:flex;flex-direction:column;gap:10px}
+.rhead{display:none}
+.sig{display:grid;grid-template-columns:minmax(0,24rem);margin-top:20px;break-inside:avoid}
+.sig .sv{min-height:30px;display:flex;align-items:flex-end;border-bottom:1px solid var(--ink);padding-bottom:3px;font-weight:600}
+.sig .lb{font:600 .65rem var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink2);padding-top:4px}
+@page{size:letter;margin:12mm}
+@media print{
+  body{background:#fff;color:#000;padding:0}main{max-width:none;gap:10px}
+  h1{color:#000;border-bottom:3px solid #000;font-size:1.6rem}
+  section{border:none;padding:0;background:#fff}
+  #locked,#start,#resume,.noprint,.banner{display:none!important}
+  .rhead{display:grid;grid-template-columns:repeat(3,auto);gap:4px 24px;justify-content:start;font-size:.95rem;margin-bottom:6px}
+  .rhead span{font:600 .65rem var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#333;display:block}
+  .verdict{border-color:#000;color:#000!important}
+  td.ok,td.no{color:#000}.sig .sv{border-color:#000;color:#000}
+  tr{break-inside:avoid}
+  body.unrev #summary{display:none!important}
+  body.unrev main::after{content:"Admin review required before this report can be printed.";font:700 1.2rem system-ui,sans-serif;color:#000}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Refresher</h1>
+<p class="full">Radio codes, SOP and campus map in one sitting</p>
+
+<section id="locked" hidden>
+  <h2>Testing is locked</h2>
+  <p id="lockedMsg">An administrator unlocks testing on the home page before a test starts.</p>
+  <div class="row"><a class="btn" href="../#testing">Go to Testing home</a></div>
+</section>
+
+<section id="start" hidden>
+  <h2>Before you start</h2>
+  <div class="facts" id="facts"></div>
+  <ol class="steps">
+    <li>Radio codes (RCT): type what each 10-code or signal means.</li>
+    <li>SOP: answer the questions drawn from the current SOP.</li>
+    <li>Campus map (CMT): name the buildings and streets that are shown.</li>
+  </ol>
+  <p>The three parts run one after the other with no report between them. An admin reviews all of the answers together at the end. The pass mark is one score across the three parts: no more than <b id="mw"></b> wrong in total. Once the first part starts it cannot be restarted or edited, and a refresh ends the sitting.</p>
+  <div class="row">
+    <div class="grow"><label for="nm">Full name</label><input type="text" id="nm" autocomplete="off" placeholder="First and last name"></div>
+    <div class="grow"><label for="sp">SP number</label><input type="text" id="sp" autocomplete="off" inputmode="numeric" placeholder="Their SP number"></div>
+  </div>
+  <p class="err" id="startErr" role="alert"></p>
+  <div class="row"><button type="button" id="go">Start the Refresher</button><a class="btn alt" href="../#testing">Testing home</a></div>
+</section>
+
+<section id="resume" hidden>
+  <h2>Refresher in progress</h2>
+  <p id="resumeMsg"></p>
+  <div class="row"><button type="button" id="cont">Continue</button><a class="btn alt" href="../#testing" id="drop">Testing home</a></div>
+</section>
+
+<section id="summary" hidden>
+  <div class="rhead" id="rhead"></div>
+  <h2>Refresher results</h2>
+  <div class="row"><span class="big" id="rScore"></span><span class="verdict" id="rVerdict"></span></div>
+  <p id="rBreak"></p>
+  <div class="banner" id="rAuto" hidden></div>
+  <div class="banner" id="rRev" hidden></div>
+  <div id="rTables"></div>
+  <div class="sig" id="rSig"></div>
+
+  <div class="arv noprint" id="arvEdit" hidden>
+    <p><b>Admin review.</b> Check each answer. Use the button on a row to mark it correct or wrong. The score changes as you go. Approving with no changes is fine. The review is recorded under your name and SP number from the sign-in.</p>
+    <div><label for="arvNote">Reason for any change (optional, shown on the report)</label><input type="text" id="arvNote" autocomplete="off" maxlength="140"></div>
+    <div class="row"><button type="button" id="arvSave">Approve review</button><span class="tag" id="arvCount"></span></div>
+  </div>
+
+  <div class="row noprint" id="rBtns"><button type="button" id="print" disabled>Print report</button><button type="button" class="alt" id="dl" disabled>Download report (PDF)</button><button type="button" class="alt" id="arvOpen">Review again</button><a class="btn alt" href="../#testing" id="home">Testing home</a></div>
+  <p class="vnote noprint" id="vNote" role="status"></p>
+  <p class="noprint" id="pHint">If Print report does nothing (some preview windows block printing), press Ctrl+P (Cmd+P on a Mac), or click Download report (PDF) and open that file in your browser to print it.</p>
+</section>
+</main>
+
+<script src="../shared/dts.js?v=4"></script>
+<script src="../shared/vault-save.js?v=3"></script>
+<script src="../shared/pdf.js?v=2"></script>
+<script src="../shared/refresher.js?v=1"></script>
+<script>
+(function(){
+  var $=function(s){return document.querySelector(s);};
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+  var SES=DTS.session(), ST=REF.get(), GH=null, REV=null, EDITING=true, END=0, EDIT={}, LASTREC=null;
+  var MAXW=REF.MAX_WRONG, HINT0=$('#pHint').textContent;
+  function show(id){ ['locked','start','resume','summary'].forEach(function(x){ $('#'+x).hidden=(x!==id); }); window.scrollTo(0,0); }
+  function dstr(d){ return d.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})+', '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
+  function fail(m){ $('#lockedMsg').textContent=m; show('locked'); }
+
+  if(!SES||!SES.evName||!SES.evSp){ fail('An administrator unlocks testing on the home page before a test starts.'); return; }
+  var READY=DTS.openBoth(null,false).then(function(o){ GH=o.p.gh||null; }).catch(function(){});
+
+  /* ----- which screen ----- */
+  var finished=ST&&!REF.nextPart(ST);
+  if(finished) summary();
+  else if(ST&&Object.keys(ST.done).length){ var np=REF.nextPart(ST); $('#resumeMsg').textContent=(ST.name||'The SP')+' has finished '+Object.keys(ST.done).map(function(k){return REF.NAME[k];}).join(' and ')+'. Next is '+REF.NAME[np]+' ('+REF.FULL[np]+').'; show('resume'); }
+  else intro();
+
+  /* ----- start ----- */
+  function intro(){
+    $('#facts').innerHTML='<div><b>'+REF.SIZE.codes+'</b><span>Radio codes</span></div><div><b>'+REF.SIZE.sop+'</b><span>SOP questions</span></div><div><b>'+REF.SIZE.map+'</b><span>Map items</span></div><div><b>'+MAXW+'</b><span>Wrong allowed</span></div>';
+    $('#mw').textContent=MAXW;
+    if(SES.taker){ $('#nm').value=SES.taker.name||''; $('#sp').value=SES.taker.sp||''; }
+    show('start');
+  }
+  $('#go').onclick=function(){
+    var nm=$('#nm').value.trim().replace(/\s+/g,' '), sp=$('#sp').value.trim().replace(/^sp[\s#.\-]*/i,''), e=$('#startErr');
+    if(nm.split(' ').length<2){ e.textContent='Enter the full name (first and last).'; $('#nm').focus(); return; }
+    if(!/^\d+$/.test(sp)){ e.textContent='Enter the SP number (digits only).'; $('#sp').focus(); return; }
+    e.textContent=''; REF.start(nm,sp); location.href=REF.url(REF.nextPart());
+  };
+  $('#cont').onclick=function(){ location.href=REF.url(REF.nextPart()); };
+  $('#drop').onclick=function(){ REF.clear(); };
+  $('#home').onclick=function(){ REF.clear(); };
+
+  /* ----- combined review ----- */
+  function eff(p,k){ return EDIT[k]!==undefined?EDIT[k]:p.auto; }
+  function allRows(){ var out=[]; REF.ORDER.forEach(function(part){ (ST.done[part]||[]).forEach(function(r,i){ out.push({part:part,i:i,r:r,k:part+':'+i}); }); }); return out; }
+  function totals(){
+    var all=allRows(), wrong=0, per={}; REF.ORDER.forEach(function(p){ per[p]={n:0,ok:0}; });
+    all.forEach(function(x){ var ok=eff(x.r,x.k); per[x.part].n++; if(ok) per[x.part].ok++; else wrong++; });
+    return {all:all,wrong:wrong,N:all.length,right:all.length-wrong,per:per,pass:all.length>0&&wrong<=MAXW};
+  }
+  function summary(){
+    END=ST.end||(ST.end=Date.now()); try{ sessionStorage.setItem('pssp-dts-refresher',JSON.stringify(ST)); }catch(e){}
+    document.body.classList.add('unrev'); show('summary'); render(); gate(); toVault();
+  }
+  function render(){
+    var t=totals(), changed=0, autoRight=0;
+    t.all.forEach(function(x){ if(x.r.auto) autoRight++; if(eff(x.r,x.k)!==x.r.auto) changed++; });
+    $('#rScore').textContent=t.right+' / '+t.N;
+    var v=$('#rVerdict'); v.textContent=t.pass?'Pass':'Not yet'; v.className='verdict '+(t.pass?'pass':'fail');
+    $('#rBreak').textContent=REF.ORDER.map(function(p){ return REF.NAME[p]+' '+t.per[p].ok+'/'+t.per[p].n; }).join('  ·  ')+'  ·  '+t.wrong+' wrong ('+MAXW+' allowed)';
+    var html='';
+    REF.ORDER.forEach(function(part){
+      var rows=t.all.filter(function(x){ return x.part===part; });
+      html+='<div class="sec"><b>'+REF.NAME[part]+' · '+REF.FULL[part]+'</b><span class="tag">'+t.per[part].ok+' / '+t.per[part].n+'</span></div>'
+        +'<table><thead><tr><th></th><th>Item</th><th>Correct answer</th><th>Answer given</th>'+(EDITING?'<th class="noprint"></th>':'')+'</tr></thead><tbody>'
+        +rows.map(function(x){ var ok=eff(x.r,x.k), diff=ok!==x.r.auto;
+          return '<tr><td class="'+(ok?'ok':'no')+'" aria-label="'+(ok?'Correct':'Wrong')+'">'+(ok?'✓':'✗')+'</td><td>'+esc(x.r.n.replace(/^[A-Z]{3} · /,''))+'</td><td>'+esc(x.r.key)+'</td><td>'+(x.r.given?esc(x.r.given):'<em>no answer</em>')+(diff?'<span class="tagc">Changed by admin: marked '+(ok?'correct':'wrong')+'</span>':'')+'</td>'
+            +(EDITING?'<td class="act noprint"><button type="button" class="alt" data-k="'+esc(x.k)+'">Mark '+(ok?'wrong':'correct')+'</button></td>':'')+'</tr>'; }).join('')
+        +'</tbody></table>';
+    });
+    $('#rTables').innerHTML=html;
+    var au=$('#rAuto'); if(changed){ au.hidden=false; au.textContent='Auto-graded score before admin changes: '+autoRight+' / '+t.N+(EDITING?'  (changes not saved yet)':''); } else au.hidden=true;
+    var rv=$('#rRev'); if(REV&&!EDITING){ rv.hidden=false; rv.innerHTML='<div><b>Reviewed by '+esc(REV.name)+', SP '+esc(REV.sp)+'</b> on '+esc(dstr(new Date(REV.when)))+'. '+(changed?changed+' answer'+(changed===1?' was':'s were')+' changed.':'No answers were changed.')+'</div>'+(REV.note?'<div>Reason: '+esc(REV.note)+'</div>':''); } else rv.hidden=true;
+    $('#rhead').innerHTML='<div><span>Name</span>'+esc(ST.name)+'</div><div><span>SP number</span>'+esc(ST.sp)+'</div><div><span>Date</span>'+esc(dstr(new Date(END)))+'</div><div><span>Pass mark</span>No more than '+MAXW+' wrong of '+t.N+'</div><div><span>Test</span>Refresher (RCT, SOP, CMT)</div>';
+    $('#rSig').innerHTML='<div><div class="sv">'+(REV?esc(REV.name)+', SP '+esc(REV.sp):'')+'</div><div class="lb">Evaluator name</div></div>';
+    $('#arvEdit').hidden=!EDITING; $('#rBtns').hidden=EDITING; $('#pHint').hidden=EDITING;
+    $('#arvCount').textContent=EDITING?changed+' change(s) waiting':'';
+  }
+  function gate(){ var ok=!!REV&&!EDITING; $('#print').disabled=!ok; $('#dl').disabled=!ok; document.body.classList.toggle('unrev',!ok); $('#pHint').textContent=ok?HINT0:'Print and download unlock after an admin reviews this result.'; $('#arvOpen').textContent=REV?'Review again':'Admin review'; }
+  $('#rTables').addEventListener('click',function(e){
+    var b=e.target.closest('[data-k]'); if(!b||!EDITING) return; var k=b.dataset.k, x=totals().all.filter(function(y){ return y.k===k; })[0]; if(!x) return;
+    var now=!eff(x.r,k); if(now===x.r.auto) delete EDIT[k]; else EDIT[k]=now; render();
+  });
+  $('#arvOpen').onclick=function(){ EDITING=true; REV=null; render(); gate(); };
+  $('#arvSave').onclick=function(){
+    /* the admin who signed in with their SP number and PIN is the reviewer */
+    REV={name:SES.evName,sp:String(SES.evSp),when:Date.now(),note:$('#arvNote').value.trim()}; EDITING=false; render(); gate(); toVault();
+  };
+
+  /* ----- print and file ----- */
+  $('#print').onclick=function(){ try{ window.print(); }catch(e){ $('#pHint').textContent='Printing is blocked here. Press Ctrl+P, or download the report file and open it in your browser.'; } };
+  $('#dl').onclick=function(){
+    var c=$('#summary').cloneNode(true); [].forEach.call(c.querySelectorAll('.noprint'),function(n){ n.remove(); }); c.removeAttribute('hidden');
+    var css=':root{--ink:#000;--ink2:#333;--line:#999;--ok:#23804F;--bad:#B93B34;--mono:ui-monospace,Menlo,Consolas,monospace;--display:"Arial Narrow",Arial,sans-serif}body{font:14px/1.45 Arial,sans-serif;color:#000;background:#fff;margin:0;padding:0}h1{font:700 1.6rem Arial,sans-serif;border-bottom:3px solid #000;margin:0 0 6px;padding-bottom:6px;text-transform:uppercase}h2{font:700 1.15rem Arial,sans-serif;text-transform:uppercase;margin:14px 0 6px}.rhead{display:grid;grid-template-columns:repeat(3,auto);gap:4px 24px;justify-content:start;margin-bottom:6px}.rhead span{font:600 .65rem var(--mono);text-transform:uppercase;color:#333;display:block}.row{display:flex;gap:14px;align-items:center}.big{font:700 2.4rem Arial,sans-serif}.verdict{font:700 1rem Arial,sans-serif;text-transform:uppercase;border:2px solid #000;padding:3px 10px}.sec{display:flex;justify-content:space-between;margin:14px 0 0}.sec b{text-transform:uppercase}table{width:100%;border-collapse:collapse;font-size:.85rem}th{font:600 .65rem var(--mono);text-transform:uppercase;text-align:left;padding:5px 6px;border-bottom:2px solid #000}td{padding:5px 6px;border-bottom:1px solid #999;vertical-align:top}td.ok,td.no{font-weight:700}tr{break-inside:avoid}.tagc{display:block;font:600 .6rem var(--mono);text-transform:uppercase}.sig{margin-top:22px;width:24rem}.sig .sv{min-height:28px;border-bottom:1px solid #000;font-weight:600;display:flex;align-items:flex-end}.sig .lb{font:600 .62rem var(--mono);text-transform:uppercase;padding-top:4px}.banner{display:none}@page{size:letter;margin:12mm}';
+    var doc='<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PSSP Refresher Report - '+esc(ST.name)+'</title><style>'+css+'</style></head><body><h1>Refresher</h1>'+c.innerHTML+'</body></html>';
+    var name='PSSP-Refresher-Report-SP'+String(ST.sp).replace(/[^\w-]/g,'')+'.pdf';
+    $('#pHint').textContent='Making the PDF…';
+    DTSPDF.save(doc,name).then(function(){ $('#pHint').textContent='PDF saved.'; }).catch(function(){ $('#pHint').textContent='Could not make the PDF here. Use Print report and choose Save as PDF.'; });
+  };
+
+  /* ----- vault: saved when the Refresher ends, and again after the admin review ----- */
+  function toVault(){
+    var t=totals(), N=t.N;
+    LASTREC={id:ST.id,test:'ref',name:ST.name,sp:ST.sp,ev:SES.evName+', SP '+SES.evSp,start:ST.start,end:END,
+      pass:t.pass,summary:t.right+' / '+N+' ('+(N?Math.round(t.right/N*1000)/10:0)+'%)',rule:'No more than '+MAXW+' wrong of '+N+' across RCT, SOP and CMT',
+      parts:t.all.map(function(x){ var ok=eff(x.r,x.k); return {n:x.r.n,key:x.r.key,given:x.r.given,ok:ok,auto:x.r.auto,changed:ok!==x.r.auto}; }),
+      rev:REV?{name:REV.name,sp:REV.sp,when:REV.when,note:REV.note}:null};
+    sendVault();
+  }
+  function sendVault(){
+    var n=$('#vNote'); n.textContent='Saving to the results vault…';
+    READY.then(function(){ return PSSPVault.save(LASTREC,GH); }).then(function(m){ n.textContent=m; }).catch(function(e){ n.innerHTML='Could not save to the vault: '+esc((e&&e.message)||e)+' '; var b=document.createElement('button'); b.type='button'; b.className='alt'; b.textContent='Try again'; b.onclick=sendVault; n.appendChild(b); });
+  }
+})();
+</script>
+</body>
+</html>

@@ -11,11 +11,12 @@ One site for Purdue Student Safety Patrol testing and practice, served from the 
 |---|---|---|
 | **CMT** Campus Map Test (initial) | CMT tile, straight to the start screen | 90% of items and every required item |
 | **Map refresher only** (remedial) | Map refresher only tile, straight to its start screen | same pass mark, shorter test |
+| **Refresher** (RCT, SOP and CMT in one sitting) | Refresher tile | one score across the three parts: no more than 2 wrong in total |
 | **RCT** Radio Codes Test | RCT tile | no more than 2 wrong |
 | **SOP** Standard Operating Procedures Test | SOP tile (random approved questions, admin review before print) | no more than 2 wrong |
 | **SIT** Situations Test | SIT tile (3 scenarios, admin marks pass or fail on each) | majority of scenarios passed |
 
-A combined Refresher covering all four areas is still to come. The offline `PSSP-Radio-Codes-Test.html` in SharePoint stays as the fail-safe and keeps its own codes list.
+The Refresher runs 14 radio codes (4 signals), 8 SOP questions and 16 map items back to back, with no report between parts. At the end an admin reviews all of the answers together on one page, can mark any answer correct or wrong, and approves it under their own name and SP number. One combined record (REF) is saved to the vault. The Situations Test is not part of it. The offline `PSSP-Radio-Codes-Test.html` in SharePoint stays as the fail-safe and keeps its own codes list.
 
 Every finished test saves an encrypted result to `database/`, and the vault can filter by test.
 
@@ -33,9 +34,10 @@ sop/index.html        SOP Test
 sop/setup.html        question bank: approve, edit, compare against a new SOP .docx
 admin/index.html      admin home: links, status, study links
 vault.html            where admins read saved results and delete test reports
-shared/               unlock, session, saving and theme used by the pages above
+shared/               unlock, session, saving, theme and Refresher sizes (shared/refresher.js) used by the pages above
 data/                 settings the pages load (codes list, encrypted test data, vault lock, study links)
 database/             encrypted test results, one file per test, plus deleted-reports.txt
+refresher/index.html  Refresher start screen and combined review
 practice.html, admin.html   forward old links to map/
 ```
 

@@ -932,6 +932,12 @@ function fillDone(rec){
 }
 function finish(){
   try{ DTS.finish(); }catch(e){}
+  /* inside the Refresher the answers go to the combined review instead of a report here */
+  if(window.REF&&REF.inChain('cmt')){
+    const rec=buildRec();
+    REF.record('cmt',rec.rows.map(r=>({n:'CMT \u00b7 '+(r.rq?'\u2605 ':'')+((r.k==='b'&&!r.lm&&r.c)?r.c:typeOf(r)),key:r.n,given:r.g==null?'':String(r.g),ok:!!r.ok,auto:!!r.ok,rq:!!r.rq})));
+    window.onbeforeunload=null; location.replace(REF.nextUrl()); return;
+  }
   LAST=buildRec(); storeRec(LAST); fillDone(LAST);
   if(!S.rev){ S.rev=true; $('#bEdit').hidden=true; if(S.sel!=null&&S.ans.has(S.sel)) showResult(S.sel); labels.forEach(t=>t.remove()); labels.clear(); paintAll(); }
   $('#done').hidden=false; $('#bReview').focus();
@@ -966,7 +972,9 @@ const refShare=()=>(OV.cfg&&OV.cfg.ref>=0.05&&OV.cfg.ref<=1)?OV.cfg.ref:0.40;
 function pickRefresher(){
   const base=items.map((_,i)=>i).filter(i=>!items[i].ex), must=base.filter(i=>items[i].rq);
   const pool=base.filter(i=>!items[i].rq);
-  const want=Math.max(0,Math.min(pool.length,Math.round(refShare()*base.length)-must.length));
+  /* inside the Refresher the size is fixed: every required item plus random others up to REF.SIZE.map */
+  const goal=(window.REF&&REF.inChain('cmt'))?REF.SIZE.map:Math.round(refShare()*base.length);
+  const want=Math.max(0,Math.min(pool.length,goal-must.length));
   for(let k=pool.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1)); [pool[k],pool[j]]=[pool[j],pool[k]];}
   return new Set(must.concat(pool.slice(0,want)));
 }
@@ -1887,6 +1895,7 @@ $('#unlP').focus();
 })();
 </script>
 <script src="../shared/dts.js?v=4"></script>
+<script src="../shared/refresher.js?v=1"></script>
 <script src="../shared/pdf.js?v=2"></script>
 <script>
 /* PSSP Digital Testing Site: carry the unlock and the SP's details over from the Testing home page. */
@@ -1907,6 +1916,9 @@ $('#unlP').focus();
   if(M) new MutationObserver(function(){ var t=M.textContent; if(t&&t!=='Unlocking\u2026'){ try{DTS.lock();}catch(e){} location.replace('../#testing'); } }).observe(M,{childList:true,characterData:true,subtree:true});
   P.value='device'; E.value=s.evName; ES.value=s.evSp;
   setTimeout(function(){ if(f.requestSubmit) f.requestSubmit(); else q('#unlB').click(); },0);
+  /* inside the Refresher: once the test has opened, start it with the SP's details already filled in, so there is no cover to fill */
+  if(window.REF&&REF.inChain('cmt')){ var rs=REF.get(), tries=0, iv=setInterval(function(){ var c=q('#cover'); tries++; if(tries>150){ clearInterval(iv); return; }
+    if(c&&!c.hidden&&!q('#unl')){ clearInterval(iv); q('#cvName').value=rs.name; q('#cvSp').value=rs.sp; var cf=q('#cvForm'); if(cf.requestSubmit) cf.requestSubmit(); else q('#cvGo')&&q('#cvGo').click(); } },200); }
 })();
 </script>
 </body></html>

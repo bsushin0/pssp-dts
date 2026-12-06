@@ -174,6 +174,7 @@ td.act button{padding:4px 8px;font-size:.78rem}
 </main>
 
 <script src="../shared/dts.js?v=4"></script>
+<script src="../shared/refresher.js?v=1"></script>
 <script src="../shared/vault-save.js?v=3"></script>
 <script src="../shared/pdf.js?v=2"></script>
 <script src="../shared/codes-grade.js"></script>
@@ -185,6 +186,8 @@ function boot(){
   var isRight=CODES.isRight, shuffle=CODES.shuffle;
   var order=[], ans=[], cur=0, who={name:'',sp:'',when:null}, RES=null, REV=null, EDIT=null, ARVSP='', ARVNAME='';
   var SES=DTS.session()||{}, GH=null, RID='';
+  /* inside the Refresher: a smaller draw, no cover, and the answers go to the combined review instead of a report here */
+  var CH=REF.inChain('rct'); if(CH) ITEMS=REF.pickCodes(ITEMS);
   if(SES.evSp) DTS.openBoth(null,false).then(function(o){ GH=o.p.gh||null; }).catch(function(){});
 
   function show(id){ ['cover','quiz','report'].forEach(function(x){ $('#'+x).hidden=(x!==id); }); window.scrollTo(0,0); }
@@ -224,6 +227,10 @@ function boot(){
     this.dataset.warned='';
     /* grade once, in list order; admin changes are kept in ov */
     RES=order.map(function(idx,i){ return {idx:idx,given:ans[i].trim(),auto:isRight(ITEMS[idx],ans[i]),ov:undefined}; }).sort(function(a,b){return a.idx-b.idx;});
+    if(CH){
+      REF.record('rct',RES.map(function(r){ var it=ITEMS[r.idx]; return {n:'RCT \u00b7 '+it.code+' ('+(it.k==='signal'?'Signal':'10-code')+')',key:it.a,given:r.given,ok:!!r.auto,auto:!!r.auto}; }));
+      window.onbeforeunload=null; try{ DTS.finish(); }catch(e){} location.replace(REF.nextUrl()); return;
+    }
     REV=null; EDIT=null; render(); show('report'); $('#arvErr').textContent=''; toVault();
     /* the evaluator who unlocked testing is filled in; they still have to start and approve the review */
     $('#arvName').value=SES.evName||''; $('#arvSp').value=SES.evSp||''; arvMode('ask'); gate(); (SES.evName?$('#arvGo'):$('#arvName')).focus();
@@ -303,6 +310,7 @@ function boot(){
   }
 
   show('cover');
+  if(CH){ var rs=REF.get(); $('#nm').value=rs.name; $('#sp').value=rs.sp; $('#start').click(); }
 }
 /* ----- start: testing has to be unlocked on the home page first ----- */
 (function(){

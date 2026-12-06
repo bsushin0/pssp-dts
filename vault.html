@@ -62,7 +62,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
     <div class="row">
       <span class="k">Repository</span>
       <input type="text" id="repo" placeholder="owner/repository" style="max-width:280px" aria-label="Repository as owner/repository">
-      <select id="ft" aria-label="Filter by test" style="max-width:300px;font:inherit;padding:10px;border:1.5px solid var(--ink2);background:var(--bg);color:var(--ink)"><option value="">All tests</option><option value="cmt">CMT: Campus Map Test</option><option value="rct">RCT: Radio Codes Test</option><option value="sop">SOP: Standard Operating Procedures Test</option><option value="sit">SIT: Situations Test</option></select>
+      <select id="ft" aria-label="Filter by test" style="max-width:300px;font:inherit;padding:10px;border:1.5px solid var(--ink2);background:var(--bg);color:var(--ink)"><option value="">All tests</option><option value="cmt">CMT: Campus Map Test</option><option value="rct">RCT: Radio Codes Test</option><option value="sop">SOP: Standard Operating Procedures Test</option><option value="sit">SIT: Situations Test</option><option value="ref">REF: Refresher Test</option></select>
       <input type="search" id="q" placeholder="Search name, SP number or version" style="max-width:280px" aria-label="Search">
     </div>
     <p class="msg" id="am" role="status"></p>
@@ -221,7 +221,7 @@ async function fromFiles(list){
   render(); msg(RECS.length+' record'+(RECS.length===1?'':'s')+' readable'+(bad?', '+bad+' file'+(bad===1?'':'s')+' could not be read':'')+'.',bad?'bad':'ok');
 }
 function msg(t,c){ var m=$('#am'); m.textContent=t; m.className='msg '+(c||''); }
-var TESTS={cmt:['CMT','Campus Map Test'],rct:['RCT','Radio Codes Test'],sop:['SOP','Standard Operating Procedures Test'],sit:['SIT','Situations Test']};
+var TESTS={cmt:['CMT','Campus Map Test'],rct:['RCT','Radio Codes Test'],sop:['SOP','Standard Operating Procedures Test'],sit:['SIT','Situations Test'],ref:['REF','Refresher Test']};
 var tOf=function(r){return r.test||'cmt';};
 function info(r){
   if(tOf(r)==='cmt'){ var m=summarize(r); return {score:m.pct+'% ('+m.ok+'/'+m.total+')',pass:m.pass,res:m.pass?'Pass':'Retest',changes:m.log.length,ver:r.mode==='refresher'?'Refresher':'Initial'}; }
