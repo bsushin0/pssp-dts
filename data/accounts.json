@@ -58,13 +58,6 @@
    "c": "pNOn3Y1r/u5fqNnfzWIBntNMi45hE/uN0MgiGSlHaLQ8S+Z1iObceVCdMvz3jXZ0"
   },
   {
-   "id": "f3ddd13d77d32208",
-   "salt": "FIjivBjfJxEpRoKIS6iGVw==",
-   "iter": 600000,
-   "iv": "dsVeJImKec9q1ySk",
-   "c": "RZnqaxMb6bGlE+KfZhrCzEYJX19A57VTb3vSVy1lU8kHPSGlxHZNlF08W1bUbghn"
-  },
-  {
    "id": "f209af2dac5f67d0",
    "salt": "c/NzmwdlcdB9IghpLLf9ew==",
    "iter": 600000,
