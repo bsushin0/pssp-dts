@@ -89,7 +89,7 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
     var rows=ROS.slice().sort(function(a,b){ return (+a.sp)-(+b.sp); });
     $('#aTab').innerHTML='<tr style="text-align:left"><th>SP</th><th>Name</th><th>Status</th><th></th></tr>'+rows.map(function(a){
       var st=a.role==='root'?'Root':(a.pending||!a.name?'Needs name and PIN':'Active');
-      return '<tr><td>'+esc(a.sp)+'</td><td>'+esc(a.name||'(not set)')+'</td><td>'+st+'</td><td><button type="button" class="alt" data-e="'+esc(a.sp)+'">'+(a.role==='root'?'Change PIN':'Edit')+'</button> '+(a.role==='root'?'':'<button type="button" class="alt" data-r="'+esc(a.sp)+'">Remove</button>')+'</td></tr>';
+      return '<tr><td>'+esc(a.sp)+'</td><td>'+esc(a.name||'(not set)')+'</td><td>'+st+'</td><td><button type="button" class="alt" data-e="'+esc(a.sp)+'">'+(a.role==='root'?'Change PIN':'Edit')+'</button> '+((a.role==='root'||a.pending||!a.name)?'':'<button type="button" class="alt" data-r="'+esc(a.sp)+'">Clear</button>')+'</td></tr>';
     }).join('');
   }
   function formReset(){ EDITING=null; $('#aF').reset(); $('#aS').disabled=false; $('#aN').disabled=false; $('#aFormT').textContent='Add an admin'; $('#aB').textContent='Add admin'; $('#aX').hidden=true; $('#aPL').textContent='PIN (6 to 8 digits)'; }
@@ -110,9 +110,9 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
       $('#aPL').textContent=(a.pending||!a.name)?'PIN (6 to 8 digits)':(a.role==='root'?'New root PIN (4 to 8 digits)':'New PIN (leave blank to keep the current one)'); $('#aB').textContent='Save'; $('#aX').hidden=false; $('#aN').focus(); $('#aF').scrollIntoView({block:'center'});
     } else if(b.dataset.r!==undefined){
       var r=ROS.filter(function(x){ return String(x.sp)===b.dataset.r; })[0]; if(!r||r.role==='root') return;
-      if(!confirm('Remove '+(r.name||'SP '+r.sp)+' (SP '+r.sp+')? They can no longer sign in. Their open sessions end at the next page they open. To fully lock out someone who already knows a PIN, also rotate the autosave token.')) return;
-      DTS.acctId(r.sp).then(function(id){ return commit(ROS.filter(function(x){ return String(x.sp)!==b.dataset.r; }),ACCTS.filter(function(x){ return x.id!==id; }),'Remove admin SP '+r.sp+' ('+CTX.who+')'); })
-        .then(function(m){ $('#aM').textContent='Removed. '+m; renderAccts(); }).catch(function(x){ $('#aE').textContent=(x&&x.message)||String(x); });
+      if(!confirm('Clear '+(r.name||'SP '+r.sp)+' (SP '+r.sp+')? Their name and PIN are removed so they can no longer sign in, and SP '+r.sp+' stays on the list so you can set a new name and PIN later. Their open sessions end at the next page they open. To fully lock out someone who already knows a PIN, also rotate the autosave token.')) return;
+      DTS.acctId(r.sp).then(function(id){ return commit(ROS.map(function(x){ return String(x.sp)!==b.dataset.r?x:{sp:x.sp,name:'',role:'admin',pending:true}; }),ACCTS.filter(function(x){ return x.id!==id; }),'Clear admin SP '+r.sp+' ('+CTX.who+')'); })
+        .then(function(m){ $('#aM').textContent='Cleared. SP '+r.sp+' is kept. '+m; renderAccts(); }).catch(function(x){ $('#aE').textContent=(x&&x.message)||String(x); });
     }
   });
   $('#aX').onclick=function(){ formReset(); $('#aE').textContent=''; };
