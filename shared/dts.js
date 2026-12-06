@@ -26,9 +26,34 @@
      people you trust and rotate the autosave token each term (see SECURITY.md). */
   function bytesB64(u8){ var s='',i; for(i=0;i<u8.length;i+=8192) s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192)); return btoa(s); }
   var ACC_ITER=600000, ROOTKEY='pssp-dts-root';
-  function rootSecret(){ try{ return localStorage.getItem(ROOTKEY)||''; }catch(e){ return ''; } }
-  function setRootSecret(k){ try{ localStorage.setItem(ROOTKEY,String(k||'').trim()); }catch(e){} }
-  function forgetRoot(){ try{ localStorage.removeItem(ROOTKEY); }catch(e){} }
+  /* The site key is kept on root's computer, but never as readable text. It is encrypted with an AES key that the browser holds in
+     IndexedDB as non-extractable, so copying the stored data (a backup, a profile copy, a storage dump) does not reveal it. */
+  function idbOpen(){ return new Promise(function(res,rej){ var r=indexedDB.open('pssp-dts-keys',1); r.onupgradeneeded=function(){ r.result.createObjectStore('k'); }; r.onsuccess=function(){ res(r.result); }; r.onerror=function(){ rej(r.error); }; }); }
+  async function idbGet(k){ var db=await idbOpen(); return new Promise(function(res,rej){ var q=db.transaction('k','readonly').objectStore('k').get(k); q.onsuccess=function(){ res(q.result); db.close(); }; q.onerror=function(){ rej(q.error); db.close(); }; }); }
+  async function idbPut(k,v){ var db=await idbOpen(); return new Promise(function(res,rej){ var t=db.transaction('k','readwrite'); t.objectStore('k').put(v,k); t.oncomplete=function(){ res(); db.close(); }; t.onerror=function(){ rej(t.error); db.close(); }; }); }
+  async function idbDel(k){ var db=await idbOpen(); return new Promise(function(res,rej){ var t=db.transaction('k','readwrite'); t.objectStore('k').delete(k); t.oncomplete=function(){ res(); db.close(); }; t.onerror=function(){ rej(t.error); db.close(); }; }); }
+  async function rootWrapKey(create){
+    var k=await idbGet('wrap'); if(k||!create) return k||null;
+    k=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']); await idbPut('wrap',k); return k;
+  }
+  async function rootSecret(){
+    try{
+      var old=''; try{ old=localStorage.getItem(ROOTKEY)||''; }catch(e){}
+      if(old){ /* an earlier version kept the key as plain text in localStorage: move it */
+        try{ await setRootSecret(old); localStorage.removeItem(ROOTKEY); }catch(e){} return old;
+      }
+      var rec=await idbGet('root'), k=rec&&await rootWrapKey(false); if(!rec||!k) return '';
+      return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:rec.iv},k,rec.c));
+    }catch(e){ return ''; }
+  }
+  async function setRootSecret(v){
+    try{
+      v=String(v||'').trim(); if(!v){ await forgetRoot(); return; }
+      var k=await rootWrapKey(true), iv=crypto.getRandomValues(new Uint8Array(12));
+      await idbPut('root',{iv:iv,c:await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},k,enc.encode(v))});
+    }catch(e){}
+  }
+  async function forgetRoot(){ try{ localStorage.removeItem(ROOTKEY); }catch(e){} try{ await idbDel('root'); await idbDel('wrap'); }catch(e){} }
   /* the settings key held by whoever is signed in on this page (testing sign-in first, otherwise the admin sign-in) */
   function sessionKey(adminFirst){
     var a=adminSession(), t=session(), s=adminFirst?(a||t):(t||a);
@@ -93,7 +118,7 @@
     if(!/^[0-9]+$/.test(sp)) throw new Error('Enter your SP number (digits only).');
     sp=String(parseInt(sp,10));
     var pp=pinProblem(pin,sp); if(pp) throw new Error(pp);
-    var secret=''; if(sp==='0'){ secret=String(siteKey||'').trim()||rootSecret(); if(!secret){ var ne=new Error('Root needs the site key on this computer. Enter it below.'); ne.needSiteKey=true; throw ne; } }
+    var secret=''; if(sp==='0'){ secret=String(siteKey||'').trim()||await rootSecret(); if(!secret){ var ne=new Error('Root needs the site key on this computer. Enter it below.'); ne.needSiteKey=true; throw ne; } }
     throttleCheck();
     var acc=await fetchAccounts(), id=await acctId(sp), ent=acc.accounts.filter(function(x){ return x.id===id; })[0], dk=null, p=null, row=null;
     if(ent){
@@ -106,7 +131,7 @@
       row=p&&(p.roster||[]).filter(function(x){ return String(x.sp)===sp&&!x.pending&&x.name; })[0];
     }
     if(!dk||!row){ throttleFail(); throw new Error(sp==='0'?'SP number, PIN or site key is not correct.':'SP number or PIN is not correct.'); }
-    throttleClear(); if(sp==='0') setRootSecret(secret);
+    throttleClear(); if(sp==='0') await setRootSecret(secret);
     return {sp:sp,name:row.name,role:row.role||'admin',dk:dk,p:p};
   }
 
@@ -324,7 +349,7 @@
         +'<div id="agKw" hidden><label for="agK">Site key (root only, first time on this computer)</label><input type="text" class="secret" id="agK" name="site-key" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="'+SEC+'"></div>'
         +'<p class="err" role="alert"></p><div class="row"><button type="submit">Sign in</button><a class="btn alt" href="'+ROOT+'">Home</a></div></form>';
       var f=sec.querySelector('form'), er=sec.querySelector('form .err'), b=sec.querySelector('button[type=submit]'), sp=sec.querySelector('#agS');
-      function kw(){ sec.querySelector('#agKw').hidden=!(String(parseInt(cleanSp(sp.value),10))==='0'&&!rootSecret()); }
+      function kw(){ var root=String(parseInt(cleanSp(sp.value),10))==='0'; if(!root){ sec.querySelector('#agKw').hidden=true; return; } rootSecret().then(function(k){ sec.querySelector('#agKw').hidden=!!k; }); }
       sp.addEventListener('input',kw); kw();
       f.addEventListener('submit',function(e){ e.preventDefault(); er.textContent='Signing in…'; b.disabled=true;
         adminSignIn(sp.value,sec.querySelector('#agP').value,sec.querySelector('#agK').value).then(function(o){ sec.querySelector('#agP').value=''; sec.querySelector('#agK').value=''; go(o); }).catch(function(x){ if(x&&x.needSiteKey) sec.querySelector('#agKw').hidden=false; er.textContent=(x&&x.message)||String(x); b.disabled=false; });

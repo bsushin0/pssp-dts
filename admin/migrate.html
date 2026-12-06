@@ -55,7 +55,7 @@
         r.files.forEach(function(f){ download(f.path.split('/').pop(),f.text); });
         msg='Autosave is off, so both files were downloaded. Upload private.enc.json and admins.enc.json to the data folder in the repository in one commit.';
       }
-      DTS.setRootSecret($('#sk').value);
+      await DTS.setRootSecret($('#sk').value);
       $('#f').hidden=true; $('#done').hidden=false;
       $('#doneMsg').textContent=msg+(r.pending.length?' SP numbers carried over without a name or PIN: '+r.pending.join(', ')+'.':'')+' Root can sign in on this computer now.';
     }catch(x){ er.textContent=(x&&x.message)||String(x); $('#b').disabled=false; }
