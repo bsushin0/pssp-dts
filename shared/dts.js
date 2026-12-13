@@ -199,11 +199,37 @@
     if(Date.now()-(s.at||0) > TIMEOUT_MIN*60000){ lock(); return null; }
     return s;
   }
+  /* ----- log out all users -----
+     data/signout.json holds one number that root raises. Each sign-in remembers the number it started under, and a sign-in
+     with an older number is ended. Only numbers from that file are compared, so a device with a wrong clock is not affected. */
+  var SOUT='data/signout.json';
+  async function signoutNo(){ try{ var r=await fetch(ROOT+SOUT+'?t='+Date.now(),{cache:'no-store'}); if(r.ok){ var j=await r.json(); return +j.n||0; } }catch(e){} return 0; }
+  async function checkSignout(){
+    if(!raw()&&!araw()) return;
+    var n=await signoutNo(), t=raw(), a=araw(), oldT=!!t&&n>(t.so||0), oldA=!!a&&n>(a.so||0);
+    if((!oldT&&!oldA)||(t&&t.inTest)) return;      /* a running test is never cut off: it is signed out at the next page */
+    if(oldT) try{ sessionStorage.removeItem(KEY); }catch(e){}
+    if(oldA) adminLock();
+    try{ sessionStorage.setItem(NKEY,'Root logged out all users. Sign in again with your SP number and PIN.'); }catch(e){}
+    location.replace(location.href.split('#')[0]);
+  }
+  async function logoutAll(ctx){
+    var n=Math.max((await signoutNo())+1, Math.floor(Date.now()/1000));
+    var m=await saveFile(ctx,SOUT,JSON.stringify({v:1,n:n})+'\n','Log out all users');
+    var a=araw(); if(a){ a.so=n; asave(a); }      /* root stays signed in */
+    return m;
+  }
+  /* Checked on every page load. Pages other than the tests also check while left open (a test page may hold an unsaved result). */
+  setTimeout(checkSignout,0);
+  if(!/\/(map|codes|sop|situations|refresher)\/(index(\.html)?)?$/.test(location.pathname)){
+    setInterval(checkSignout,60000);
+    document.addEventListener('visibilitychange',function(){ if(!document.hidden) checkSignout(); });
+  }
   /* Testing sign-in: SP number + PIN. The name comes from the admin roster, so it cannot be mistyped or borrowed. */
   async function unlock(evSp, pin){
     var a=await verifyLogin(evSp,pin);
     if(a.role==='root') throw new Error('Root manages accounts and cannot run tests. Sign in with your own admin SP number.');
-    save({evName:a.name, evSp:a.sp, dk:bytesB64(a.dk), taker:null});
+    save({evName:a.name, evSp:a.sp, dk:bytesB64(a.dk), taker:null, so:await signoutNo()});
   }
   function setTaker(name, sp){
     var s=session(); if(!s) return false;
@@ -321,7 +347,7 @@
   function cleanSp(n){ return String(n||'').trim().replace(/^sp[\s#.\-]*/i,''); }
   async function adminSignIn(sp,pin,siteKey){
     var a=await verifyLogin(sp,pin,siteKey);
-    asave({name:a.name,sp:a.sp,role:a.role,dk:bytesB64(a.dk)});
+    asave({name:a.name,sp:a.sp,role:a.role,dk:bytesB64(a.dk),so:await signoutNo()});
     var o=await openBoth(null,true); o.name=a.name; o.sp=a.sp; o.role=a.role; o.who=a.name+', SP '+a.sp; return o;
   }
   /* Re-checks the roster every time, so removing an admin ends their open sessions at the next page. */
@@ -330,7 +356,7 @@
     try{
       var o=await openBoth(null,true), r=(o.p.roster||[]).filter(function(x){ return String(x.sp)===String(s.sp)&&!x.pending&&x.name; })[0];
       if(!r) throw new Error('gone');
-      o.name=r.name; o.sp=String(r.sp); o.role=r.role||'admin'; o.who=r.name+', SP '+r.sp; asave({name:o.name,sp:o.sp,role:o.role,dk:s.dk}); return o;
+      o.name=r.name; o.sp=String(r.sp); o.role=r.role||'admin'; o.who=r.name+', SP '+r.sp; asave({name:o.name,sp:o.sp,role:o.role,dk:s.dk,so:s.so}); return o;
     }catch(e){ adminLock(); return null; }
   }
   /* Puts the admin sign-in form into a <section> and calls ready(ctx) once an admin is in. Already signed in: no form. */
@@ -349,6 +375,7 @@
         +'<div id="agKw" hidden><label for="agK">Site key (root only, first time on this computer)</label><input type="text" class="secret" id="agK" name="site-key" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="'+SEC+'"></div>'
         +'<p class="err" role="alert"></p><div class="row"><button type="submit">Sign in</button><a class="btn alt" href="'+ROOT+'">Home</a></div></form>';
       var f=sec.querySelector('form'), er=sec.querySelector('form .err'), b=sec.querySelector('button[type=submit]'), sp=sec.querySelector('#agS');
+      er.textContent=takeNote();
       function kw(){ var root=String(parseInt(cleanSp(sp.value),10))==='0'; if(!root){ sec.querySelector('#agKw').hidden=true; return; } rootSecret().then(function(k){ sec.querySelector('#agKw').hidden=!!k; }); }
       sp.addEventListener('input',kw); kw();
       f.addEventListener('submit',function(e){ e.preventDefault(); er.textContent='Signing in…'; b.disabled=true;
@@ -371,7 +398,7 @@
     try{ Object.defineProperty(window,'PSSPVault',{configurable:true,get:function(){ return v; },set:function(x){ v=wrap(x); }}); if(v) wrap(v); }catch(e){}
   })();
 
-  window.DTS={nextPath:nextPath,ROOT:ROOT,isDev:isDev,DEV_BRANCH:DEV_BRANCH,branchFor:branchFor,TIMEOUT_MIN:TIMEOUT_MIN,openPrivate:openPrivate,openBoth:openBoth,readData:readData,sealData:sealData,adminSession:adminSession,adminSignIn:adminSignIn,adminOpen:adminOpen,adminLock:adminLock,adminGate:adminGate,saveFile:saveFile,ghDelete:ghDelete,ghAppend:ghAppend,session:session,begin:begin,finish:finish,takeNote:takeNote,unlock:unlock,lock:lock,sessionKey:sessionKey,rootSecret:rootSecret,setRootSecret:setRootSecret,forgetRoot:forgetRoot,verifyLogin:verifyLogin,fetchAccounts:fetchAccounts,wrapAccount:wrapAccount,acctId:acctId,sealBody:sealBody,pinProblem:pinProblem,migrateToV6:migrateToV6,ghCommit:ghCommit,cleanName:cleanName,cleanSp:cleanSp,setTaker:setTaker,ghPut:ghPut};
+  window.DTS={nextPath:nextPath,ROOT:ROOT,isDev:isDev,DEV_BRANCH:DEV_BRANCH,branchFor:branchFor,TIMEOUT_MIN:TIMEOUT_MIN,openPrivate:openPrivate,openBoth:openBoth,readData:readData,sealData:sealData,adminSession:adminSession,adminSignIn:adminSignIn,adminOpen:adminOpen,adminLock:adminLock,adminGate:adminGate,saveFile:saveFile,ghDelete:ghDelete,ghAppend:ghAppend,session:session,begin:begin,finish:finish,takeNote:takeNote,unlock:unlock,lock:lock,sessionKey:sessionKey,rootSecret:rootSecret,setRootSecret:setRootSecret,forgetRoot:forgetRoot,verifyLogin:verifyLogin,fetchAccounts:fetchAccounts,wrapAccount:wrapAccount,acctId:acctId,sealBody:sealBody,pinProblem:pinProblem,migrateToV6:migrateToV6,ghCommit:ghCommit,cleanName:cleanName,cleanSp:cleanSp,logoutAll:logoutAll,setTaker:setTaker,ghPut:ghPut};
 
   /* a small banner so nobody mistakes a preview copy for the live site */
   if(isDev){ document.addEventListener('DOMContentLoaded',function(){ var b=document.createElement('div'); b.textContent='Preview copy (dev). Not the live testing site.'; b.style.cssText='position:fixed;left:0;bottom:0;z-index:99999;background:#8A6410;color:#fff;font:600 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;padding:3px 10px'; b.className='noprint'; document.body.appendChild(b); }); }

@@ -49,6 +49,8 @@ practice.html, admin.html   forward old links to map/
 - It works on any device and browser. There is nothing to set up, so trainees can test on their own devices.
 - The PIN fields are plain text boxes that show dots, with autofill turned off, so browsers do not offer to save the PIN.
 - **Root** is SP 0. Root manages the admin names, SP numbers and PINs on the Admin home (Admin accounts). Root also needs the **site key**, a long passphrase, the first time it signs in on a computer. It is kept in that browser after that. Root cannot start a test.
+- On Admin accounts, root can **Add** and **Edit** admins. **Clear** removes an admin's name and PIN and keeps the SP number for reuse. **Delete** removes the whole row, for one added by accident.
+- Root can **Log out all users** (Admin home, under Admin accounts). It raises the number in `data/signout.json`, and each page ends any older testing or admin sign-in once GitHub Pages has published it (a minute or two). A running test is not cut off; a test page signs out at its next load. Root stays signed in. PINs are unchanged.
 - Removing an admin ends their open session at the next page. It does not lock out someone who already knows a PIN and has used it: the settings key and the autosave token are still in what they opened. For that, also rotate the autosave token (see SECURITY.md).
 - A new admin: root adds them (name, SP number, PIN) and gives them the PIN.
 - One-time move from the old passcodes: `admin/migrate.html` (needs the current admin passcode). The previous settings file stays in the repo history.

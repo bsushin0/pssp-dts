@@ -44,7 +44,7 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
 
   <section id="accts" hidden>
     <h2>Admin accounts (root only)</h2>
-    <p>Each admin signs in with an SP number and a 6 to 8 digit PIN, on any device. Their name from this list goes on every evaluation and change they make. An admin without a name and PIN cannot sign in yet. Only root (SP 0) sees this section. Anyone who knows an admin PIN can use the site as that admin, so give each PIN only to its owner.</p>
+    <p>Each admin signs in with an SP number and a 6 to 8 digit PIN, on any device. Their name from this list goes on every evaluation and change they make. An admin without a name and PIN cannot sign in yet. <b>Clear</b> removes the name and PIN but keeps the SP number for reuse. <b>Delete</b> removes the whole row, for one added by accident. Only root (SP 0) sees this section. Anyone who knows an admin PIN can use the site as that admin, so give each PIN only to its owner.</p>
     <div class="tablewrap"><table id="aTab" style="width:100%;border-collapse:collapse"></table></div>
     <h3 id="aFormT">Add an admin</h3>
     <form id="aF" autocomplete="off" style="display:flex;flex-direction:column;gap:14px">
@@ -56,6 +56,11 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
       <p class="err" id="aE" role="alert"></p>
       <div class="row"><button type="submit" id="aB">Add admin</button><button type="button" class="alt" id="aX" hidden>Cancel edit</button><span class="note" id="aM" role="status"></span></div>
     </form>
+
+    <h3>Log out all users</h3>
+    <p>Ends every testing and admin sign-in on every device. You stay signed in. A test already running is not cut off. Names and PINs do not change, so admins can sign in again.</p>
+    <div class="row"><button type="button" class="alt" id="outAll">Log out all users</button><span class="note" id="outM" role="status"></span></div>
+    <p class="err" id="outE" role="alert"></p>
   </section>
 
   <h2>Site status</h2>
@@ -70,7 +75,7 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
 </section>
 </main>
 
-<script src="../shared/dts.js?v=4"></script>
+<script src="../shared/dts.js?v=5"></script>
 <script src="../shared/refresher.js?v=2"></script>
 <script>
 (function(){
@@ -90,12 +95,14 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
     var rows=ROS.slice().sort(function(a,b){ return (+a.sp)-(+b.sp); });
     $('#aTab').innerHTML='<tr style="text-align:left"><th>SP</th><th>Name</th><th>Status</th><th></th></tr>'+rows.map(function(a){
       var st=a.role==='root'?'Root':(a.pending||!a.name?'Needs name and PIN':'Active');
-      return '<tr><td>'+esc(a.sp)+'</td><td>'+esc(a.name||'(not set)')+'</td><td>'+st+'</td><td><button type="button" class="alt" data-e="'+esc(a.sp)+'">'+(a.role==='root'?'Change PIN':'Edit')+'</button> '+((a.role==='root'||a.pending||!a.name)?'':'<button type="button" class="alt" data-r="'+esc(a.sp)+'">Clear</button>')+'</td></tr>';
+      return '<tr><td>'+esc(a.sp)+'</td><td>'+esc(a.name||'(not set)')+'</td><td>'+st+'</td><td><button type="button" class="alt" data-e="'+esc(a.sp)+'">'+(a.role==='root'?'Change PIN':'Edit')+'</button>'+(a.role==='root'?'':' <button type="button" class="alt" data-r="'+esc(a.sp)+'"'+((a.pending||!a.name)?' disabled':'')+'>Clear</button> <button type="button" class="alt" data-d="'+esc(a.sp)+'">Delete</button>')+'</td></tr>';
     }).join('');
   }
   function formReset(){ EDITING=null; $('#aF').reset(); $('#aS').disabled=false; $('#aN').disabled=false; $('#aFormT').textContent='Add an admin'; $('#aB').textContent='Add admin'; $('#aX').hidden=true; $('#aPL').textContent='PIN (6 to 8 digits)'; }
   /* The roster (inside the encrypted settings) and the account entries (data/accounts.json) are saved together in one commit. */
   async function commit(roster, accts, msg){
+    /* Root always has an entry, so an empty list means accounts.json never loaded. Saving it would lock everyone out. */
+    if(!ACCTS.length) throw new Error('The admin accounts have not loaded. Refresh the page and try again.');
     var p2=Object.assign({},CTX.p,{roster:roster}), files=[{path:'data/private.enc.json',text:await DTS.sealBody(CTX.dk,p2)},{path:'data/accounts.json',text:JSON.stringify({v:1,accounts:accts},null,1)+'\n'}], gh=CTX.p.gh, m;
     if(gh&&gh.token){ await DTS.ghCommit(gh,msg,files); m='Saved. Pages pick it up within a minute or two.'; }
     else{ files.forEach(function(f){ var u=URL.createObjectURL(new Blob([f.text],{type:'application/json'})), a=document.createElement('a'); a.href=u; a.download=f.path.split('/').pop(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },4000); });
@@ -112,10 +119,27 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
     } else if(b.dataset.r!==undefined){
       var r=ROS.filter(function(x){ return String(x.sp)===b.dataset.r; })[0]; if(!r||r.role==='root') return;
       if(!confirm('Clear '+(r.name||'SP '+r.sp)+' (SP '+r.sp+')? Their name and PIN are removed so they can no longer sign in, and SP '+r.sp+' stays on the list so you can set a new name and PIN later. Their open sessions end at the next page they open. To fully lock out someone who already knows a PIN, also rotate the autosave token.')) return;
-      DTS.acctId(r.sp).then(function(id){ return commit(ROS.map(function(x){ return String(x.sp)!==b.dataset.r?x:{sp:x.sp,name:'',role:'admin',pending:true}; }),ACCTS.filter(function(x){ return x.id!==id; }),'Clear admin SP '+r.sp+' ('+CTX.who+')'); })
-        .then(function(m){ $('#aM').textContent='Cleared. SP '+r.sp+' is kept. '+m; renderAccts(); }).catch(function(x){ $('#aE').textContent=(x&&x.message)||String(x); });
+      removeAcct(r,false);
+    } else if(b.dataset.d!==undefined){
+      var d=ROS.filter(function(x){ return String(x.sp)===b.dataset.d; })[0]; if(!d||d.role==='root') return;
+      var active=!d.pending&&!!d.name;
+      if(!confirm('Delete the whole row for '+(active?d.name+' (SP '+d.sp+')':'SP '+d.sp)+'?'+(active?' They can no longer sign in, and their open sessions end at the next page they open. To fully lock out someone who already knows a PIN, also rotate the autosave token.':'')+' Saved test results are not changed. To put SP '+d.sp+' back, add it again.')) return;
+      removeAcct(d,true);
     }
   });
+  /* Clear keeps the SP number on the list. Delete drops the row. Both remove the sign-in entry. */
+  function removeAcct(row,drop){
+    var sp=String(row.sp), btns=[].slice.call(document.querySelectorAll('#aTab button,#aB')), was=btns.map(function(x){ return x.disabled; });
+    btns.forEach(function(x){ x.disabled=true; }); $('#aM').textContent='Saving…';
+    DTS.acctId(sp).then(function(id){
+      var roster=drop?ROS.filter(function(x){ return String(x.sp)!==sp; }):ROS.map(function(x){ return String(x.sp)!==sp?x:{sp:x.sp,name:'',role:'admin',pending:true}; });
+      return commit(roster,ACCTS.filter(function(x){ return x.id!==id; }),(drop?'Delete':'Clear')+' admin account SP '+sp+' ('+CTX.who+')');
+    }).then(function(m){
+      if(String(EDITING)===sp) formReset();
+      $('#aM').textContent=(drop?'Deleted SP '+sp+'. ':'Cleared. SP '+sp+' is kept. ')+m;
+    }).catch(function(x){ $('#aM').textContent=''; $('#aE').textContent=(x&&x.message)||String(x); })
+      .then(function(){ btns.forEach(function(x,i){ x.disabled=was[i]; }); renderAccts(); });
+  }
   $('#aX').onclick=function(){ formReset(); $('#aE').textContent=''; };
   $('#aF').addEventListener('submit',async function(e){
     e.preventDefault(); var er=$('#aE'), btn=$('#aB'); er.textContent=''; $('#aM').textContent='';
@@ -145,6 +169,13 @@ a.ac:hover,a.ac:focus-visible{border-color:var(--gold)}
     btn.disabled=false;
   });
 
+
+  $('#outAll').onclick=function(){
+    var b=this, m=$('#outM'), er=$('#outE'); er.textContent=''; m.textContent='';
+    if(!confirm('Log out all users? Every testing and admin sign-in ends, except yours. A test already running is not cut off.')) return;
+    b.disabled=true; m.textContent='Saving…';
+    DTS.logoutAll(CTX).then(function(msg){ m.textContent='All users are being logged out. '+msg; }).catch(function(x){ m.textContent=''; er.textContent=(x&&x.message)||String(x); }).then(function(){ b.disabled=false; });
+  };
 
   function card(t,v,cls){ return '<div class="ac"><em class="tag">'+esc(t)+'</em><b style="font-size:1.1rem">'+esc(v)+'</b>'+(cls?'':'')+'</div>'; }
   function load(){
